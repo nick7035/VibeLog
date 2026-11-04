@@ -1,0 +1,10 @@
+{
+  "session_id": "2fe0d3c5-166b-43eb-88d6-bd9bb6d6de3b",
+  "transcript_path": "C:\\Users\\sdedu\\.claude\\projects\\C--dev-workspace-VibeLog\\2fe0d3c5-166b-43eb-88d6-bd9bb6d6de3b.jsonl",
+  "cwd": "C:\\dev\\workspace\\VibeLog",
+  "scratchpad_dir": "C:\\Users\\sdedu\\AppData\\Local\\Temp\\claude\\d513ab6c3eb0b1e4\\2fe0d3c5-166b-43eb-88d6-bd9bb6d6de3b\\scratchpad",
+  "prompt_id": "5af1374f-1f79-4cc8-81d5-172ffea3fc93",
+  "permission_mode": "auto",
+  "hook_event_name": "UserPromptSubmit",
+  "prompt": "그럼 내가 뭘 하면 돼?"
+}

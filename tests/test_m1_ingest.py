@@ -119,3 +119,48 @@ def test_resume_reopens_session_and_continues_ordinals(home, tmp_path):
         assert conn.execute("SELECT status FROM sessions WHERE id = ?", (original_id,)).fetchone()[0] == "ended"
         # /resume을 친 쪽 세션(f58110fd)은 별개 세션으로 남는다
         assert conn.execute("SELECT COUNT(*) FROM sessions").fetchone()[0] == 2
+
+
+# M1 실사용(2026-11-04)에서 발견: fixture는 실제 세션 2fe0d3c5에서 DB에 쌓인 이벤트를 옮긴 것.
+
+def test_prompt_sent_mid_turn_stays_in_same_turn(home, tmp_path):
+    """작업 중에 보낸 메시지는 같은 prompt_id로 온다. 새 턴이 아니고, 질문 텍스트는 둘 다 남는다."""
+    proj = make_repo(tmp_path / "proj")
+    cli("add", str(proj))
+    first, second = session_fixtures("2fe0d3c5", start="20261104T170613", end="20261104T170651")
+    assert load_fixture(first)["prompt_id"] == load_fixture(second)["prompt_id"]
+
+    run_hooks([first, second], cwd=proj)
+    ingest()
+
+    with db(home) as conn:
+        turns = conn.execute("SELECT * FROM turns").fetchall()
+    assert len(turns) == 1
+    text = turns[0]["prompt_text"]
+    assert load_fixture(first)["prompt"] in text and load_fixture(second)["prompt"] in text
+    assert text.index(load_fixture(first)["prompt"]) < text.index(load_fixture(second)["prompt"])
+
+
+def test_task_notification_continues_previous_turn(home, tmp_path):
+    """백그라운드 작업 완료 알림은 새 prompt_id로 오지만 사용자 질문이 아니다. 직전 턴에 이어 붙인다."""
+    proj = make_repo(tmp_path / "proj")
+    cli("add", str(proj))
+    names = session_fixtures("2fe0d3c5", start="20261104T170327", end="20261104T170417")
+    ups, stop1, notice, read, stop2 = names
+    assert load_fixture(notice)["prompt"].startswith("<task-notification>")
+
+    run_hooks(names, cwd=proj)
+    ingest()
+
+    with db(home) as conn:
+        turns = conn.execute("SELECT * FROM turns").fetchall()
+        orphans = conn.execute("SELECT COUNT(*) FROM events WHERE turn_id IS NULL").fetchone()[0]
+    assert len(turns) == 1
+    turn = turns[0]
+    assert turn["ordinal"] == 1
+    assert turn["status"] == "completed"
+    assert turn["prompt_text"] == load_fixture(ups)["prompt"]
+    answer1, answer2 = load_fixture(stop1)["last_assistant_message"], load_fixture(stop2)["last_assistant_message"]
+    assert answer1 in turn["assistant_text"] and answer2 in turn["assistant_text"]
+    assert turn["assistant_text"].index(answer1) < turn["assistant_text"].index(answer2)
+    assert orphans == 0  # 알림 뒤의 도구 실행·Stop도 같은 턴에 붙는다

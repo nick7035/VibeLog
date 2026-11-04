@@ -1,0 +1,28 @@
+{
+  "session_id": "2fe0d3c5-166b-43eb-88d6-bd9bb6d6de3b",
+  "transcript_path": "C:\\Users\\sdedu\\.claude\\projects\\C--dev-workspace-VibeLog\\2fe0d3c5-166b-43eb-88d6-bd9bb6d6de3b.jsonl",
+  "cwd": "C:\\dev\\workspace\\VibeLog",
+  "scratchpad_dir": "C:\\Users\\sdedu\\AppData\\Local\\Temp\\claude\\d513ab6c3eb0b1e4\\2fe0d3c5-166b-43eb-88d6-bd9bb6d6de3b\\scratchpad",
+  "prompt_id": "4fadc130-f489-40e5-bd0d-a3a56e677f31",
+  "permission_mode": "auto",
+  "effort": {
+    "level": "medium"
+  },
+  "hook_event_name": "PostToolUse",
+  "tool_name": "Read",
+  "tool_input": {
+    "file_path": "C:\\Users\\sdedu\\AppData\\Local\\Temp\\claude\\d513ab6c3eb0b1e4\\9f1577d8-7333-44d4-b2e5-f4a9f2b6055f\\tasks\\bxyj5k3qq.output"
+  },
+  "tool_response": {
+    "type": "text",
+    "file": {
+      "filePath": "C:\\Users\\sdedu\\AppData\\Local\\Temp\\claude\\d513ab6c3eb0b1e4\\9f1577d8-7333-44d4-b2e5-f4a9f2b6055f\\tasks\\bxyj5k3qq.output",
+      "content": "17:04:05\n[OK] Hook 6/6 이벤트 등록 (C:\\Users\\sdedu\\.claude\\settings.json)\n[OK] 워커 작업 'VibeLogIngest': 준비\n[OK] 스풀 대기: 1건, 가장 오래된 것 0분 전\n[OK] 마지막 Hook 오류: 없음\n[OK] 마지막 ingest 오류: 없음\n[OK] 등록 프로젝트 1개\n     VibeLog [수집] C:\\dev\\workspace\\VibeLog\n[OK] DB: 세션 1, 턴 1, 이벤트 7, 마지막 이벤트 2026-11-04T08:03:57Z\n\n[exited with code 0]\n",
+      "numLines": 12,
+      "startLine": 1,
+      "totalLines": 12
+    }
+  },
+  "tool_use_id": "toolu_01RoJoPRy9Xwv16691AcgRFE",
+  "duration_ms": 41
+}
