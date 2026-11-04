@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import shlex
 import shutil
 import subprocess
 import sqlite3
@@ -300,8 +301,12 @@ def doctor() -> None:
     except (json.JSONDecodeError, AttributeError, OSError):
         typer.echo(f"{bad} {path}를 읽을 수 없습니다")
     typer.echo(f"{ok if installed == len(HOOK_EVENTS) else bad} Hook {installed}/{len(HOOK_EVENTS)} 이벤트 등록 ({path})")
-    if commands and commands != {hook_command()}:
-        typer.echo(f"{bad} 등록된 Hook 명령이 현재 설치와 다릅니다. `vibelog install-hooks`를 다시 실행하세요")
+    # 어떤 Python으로 등록됐든(저장소 .venv, uv tool) 실행 파일과 hook.py가 실제로 있으면 된다
+    for command in sorted(c for c in commands if c):
+        missing = [p for p in shlex.split(command)[:2] if not Path(p).is_file()]
+        if missing:
+            typer.echo(f"{bad} Hook 명령의 파일이 없습니다: {', '.join(missing)} "
+                       f"(`vibelog install-hooks`를 다시 실행하세요)")
 
     # 워커
     status = scheduler_status()

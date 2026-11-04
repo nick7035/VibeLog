@@ -137,3 +137,38 @@ def test_doctor_reports_state(user_home, tmp_path):
 def test_doctor_without_install(user_home):
     out = cli("doctor").output
     assert "0/6" in out
+
+
+def _set_vibelog_command(profile, command):
+    path = profile / ".claude" / "settings.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    for groups in data["hooks"].values():
+        for group in groups:
+            for h in group["hooks"]:
+                h["command"] = command
+    path.write_text(json.dumps(data), encoding="utf-8")
+
+
+def test_doctor_accepts_hook_from_other_working_python(user_home, tmp_path):
+    """전역 설치(uv tool)의 doctor가 저장소 .venv Python으로 등록된 Hook을 문제로 보지 않는다."""
+    cli("install-hooks")
+    other_python = tmp_path / "other" / "python.exe"
+    other_python.parent.mkdir()
+    other_python.write_bytes(b"")
+    from vibelog.cli import hook_script
+    _set_vibelog_command(user_home.path, f"{other_python.as_posix()} {hook_script().as_posix()} --provider claude")
+
+    out = cli("doctor").output
+
+    assert "Hook 명령" not in out
+
+
+def test_doctor_flags_hook_with_missing_python(user_home, tmp_path):
+    cli("install-hooks")
+    from vibelog.cli import hook_script
+    _set_vibelog_command(user_home.path, f"{(tmp_path / 'gone' / 'python.exe').as_posix()} "
+                                         f"{hook_script().as_posix()} --provider claude")
+
+    out = cli("doctor").output
+
+    assert "[!!] Hook 명령" in out and "gone" in out
