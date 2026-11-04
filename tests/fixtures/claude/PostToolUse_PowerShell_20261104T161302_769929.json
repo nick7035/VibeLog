@@ -1,0 +1,25 @@
+{
+  "session_id": "9f1577d8-7333-44d4-b2e5-f4a9f2b6055f",
+  "transcript_path": "C:\\Users\\sdedu\\.claude\\projects\\C--dev-workspace-VibeLog\\9f1577d8-7333-44d4-b2e5-f4a9f2b6055f.jsonl",
+  "cwd": "C:\\dev\\workspace\\VibeLog",
+  "scratchpad_dir": "C:\\Users\\sdedu\\AppData\\Local\\Temp\\claude\\d513ab6c3eb0b1e4\\9f1577d8-7333-44d4-b2e5-f4a9f2b6055f\\scratchpad",
+  "prompt_id": "1fff43ca-0a37-45c7-87f5-4aef5b627484",
+  "permission_mode": "auto",
+  "effort": {
+    "level": "medium"
+  },
+  "hook_event_name": "PostToolUse",
+  "tool_name": "PowerShell",
+  "tool_input": {
+    "command": "Get-ChildItem tests\\fixtures\\claude\\Session*.json | Sort-Object Name | ForEach-Object { $j = Get-Content $_.FullName -Raw -Encoding utf8 | ConvertFrom-Json; \"{0}`t{1}`t{2}`t{3}\" -f $_.Name.Substring(0,10), $j.session_id.Substring(0,8), $j.reason, $j.source }",
+    "description": "List SessionStart/End fixtures with session id, reason, source"
+  },
+  "tool_response": {
+    "stdout": "SessionEnd\tafa7e60d\tother\t\r\nSessionEnd\tf58110fd\tresume\t\r\nSessionEnd\t3eb89d5e\tprompt_input_exit\t\r\nSessionEnd\t27978184\tresume\t\r\nSessionEnd\t3eb89d5e\tprompt_input_exit\t\r\nSessionEnd\t284662ec\tprompt_input_exit\t\r\nSessionSta\t3eb89d5e\t\tstartup\r\nSessionSta\tf58110fd\t\tstartup\r\nSessionSta\tafa7e60d\t\tresume\r\nSessionSta\t27978184\t\tstartup\r\nSessionSta\t3eb89d5e\t\tresume\r\nSessionSta\t284662ec\t\tstartup\r\nSessionSta\t9f1577d8\t\tstartup",
+    "stderr": "",
+    "interrupted": false,
+    "isImage": false
+  },
+  "tool_use_id": "toolu_01HnczwcvHJc1S67dcWm7H5s",
+  "duration_ms": 603
+}

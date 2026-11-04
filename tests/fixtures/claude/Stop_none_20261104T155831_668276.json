@@ -1,0 +1,16 @@
+{
+  "session_id": "afa7e60d-12d5-4761-9080-7d46a92fa2f3",
+  "transcript_path": "C:\\Users\\sdedu\\.claude\\projects\\C--dev-workspace-VibeLog\\afa7e60d-12d5-4761-9080-7d46a92fa2f3.jsonl",
+  "cwd": "C:\\dev\\workspace\\VibeLog",
+  "scratchpad_dir": "C:\\Users\\sdedu\\AppData\\Local\\Temp\\claude\\d513ab6c3eb0b1e4\\afa7e60d-12d5-4761-9080-7d46a92fa2f3\\scratchpad",
+  "prompt_id": "1035de9a-30bc-4502-92a1-d28405873641",
+  "permission_mode": "auto",
+  "effort": {
+    "level": "medium"
+  },
+  "hook_event_name": "Stop",
+  "stop_hook_active": false,
+  "last_assistant_message": "PRD를 `docs/PRD.md`로 옮기고, CLAUDE.md의 진행 중 단계를 **M0 착수 전 확인**(PRD 11장, 14장 체크리스트)으로 고쳤습니다.\n\n루트에 `VibeLog PRD v1.1 (1인 개발판).docx`는 그대로 두었습니다. 같은 내용의 원본이라면 `docs/`로 옮기거나 지워도 됩니다. 시나리오를 다 돌리고 샘플이 모이면 말씀해 주세요. 확인할 점 기준으로 같이 정리하겠습니다.",
+  "background_tasks": [],
+  "session_crons": []
+}

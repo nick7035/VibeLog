@@ -1,0 +1,26 @@
+{
+  "session_id": "afa7e60d-12d5-4761-9080-7d46a92fa2f3",
+  "transcript_path": "C:\\Users\\sdedu\\.claude\\projects\\C--dev-workspace-VibeLog\\afa7e60d-12d5-4761-9080-7d46a92fa2f3.jsonl",
+  "cwd": "C:\\dev\\workspace\\VibeLog",
+  "scratchpad_dir": "C:\\Users\\sdedu\\AppData\\Local\\Temp\\claude\\d513ab6c3eb0b1e4\\afa7e60d-12d5-4761-9080-7d46a92fa2f3\\scratchpad",
+  "prompt_id": "e20613ba-9402-4a84-b226-af4fb3024928",
+  "permission_mode": "auto",
+  "effort": {
+    "level": "medium"
+  },
+  "hook_event_name": "PostToolUse",
+  "tool_name": "Bash",
+  "tool_input": {
+    "command": "ls tests/fixtures/claude 2>/dev/null",
+    "description": "List collected hook fixtures"
+  },
+  "tool_response": {
+    "stdout": "PostToolUse_Bash_20261104T155726_162358.json\nPostToolUse_Bash_20261104T155827_976661.json\nPostToolUse_Bash_20261104T160040_302805.json\nPostToolUse_Edit_20261104T155828_130679.json\nPostToolUse_Edit_20261104T160342_682329.json\nPostToolUse_Edit_20261104T160407_034673.json\nPostToolUse_Edit_20261104T160407_213873.json\nPostToolUse_Edit_20261104T160407_397743.json\nPostToolUse_Edit_20261104T160407_583675.json\nPostToolUse_PowerShell_20261104T160206_998597.json\nPostToolUse_PowerShell_20261104T160437_374593.json\nPostToolUse_Read_20261104T160209_382800.json\nPostToolUse_Read_20261104T160209_676753.json\nPostToolUse_Write_20261104T160233_922626.json\nSessionEnd_none_20261104T160123_464371.json\nSessionEnd_none_20261104T160319_624327.json\nSessionStart_none_20261104T160129_902546.json\nSessionStart_none_20261104T160316_809921.json\nSessionStart_none_20261104T160320_002120.json\nStop_none_20261104T155752_174941.json\nStop_none_20261104T155831_668276.json\nStop_none_20261104T155954_387361.json\nStop_none_20261104T160043_103564.json\nStop_none_20261104T160241_009140.json\nStop_none_20261104T160257_495929.json\nStop_none_20261104T160346_471437.json\nStop_none_20261104T160412_300739.json\nStop_none_20261104T160439_614271.json\nStop_none_20261104T160452_238065.json\nUserPromptSubmit_none_20261104T155824_325090.json\nUserPromptSubmit_none_20261104T155947_289476.json\nUserPromptSubmit_none_20261104T160037_122189.json\nUserPromptSubmit_none_20261104T160158_216226.json\nUserPromptSubmit_none_20261104T160252_852745.json\nUserPromptSubmit_none_20261104T160337_250224.json\nUserPromptSubmit_none_20261104T160357_212704.json\nUserPromptSubmit_none_20261104T160432_088892.json\nUserPromptSubmit_none_20261104T160444_899574.json\nUserPromptSubmit_none_20261104T160505_624899.json",
+    "stderr": "",
+    "interrupted": false,
+    "isImage": false,
+    "noOutputExpected": false
+  },
+  "tool_use_id": "toolu_011wUcgheK6F63Z7QQSWjwXw",
+  "duration_ms": 1201
+}

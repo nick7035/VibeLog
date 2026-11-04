@@ -1,0 +1,10 @@
+{
+  "session_id": "3eb89d5e-e3a6-42dd-bc53-d5063dc959f8",
+  "transcript_path": "C:\\Users\\sdedu\\.claude\\projects\\C--dev-workspace-VibeLog\\3eb89d5e-e3a6-42dd-bc53-d5063dc959f8.jsonl",
+  "cwd": "C:\\dev\\workspace\\VibeLog",
+  "scratchpad_dir": "C:\\Users\\sdedu\\AppData\\Local\\Temp\\claude\\d513ab6c3eb0b1e4\\3eb89d5e-e3a6-42dd-bc53-d5063dc959f8\\scratchpad",
+  "prompt_id": "36788b73-bfdc-4158-a3eb-519b45bfdd54",
+  "permission_mode": "auto",
+  "hook_event_name": "UserPromptSubmit",
+  "prompt": "python -c \"1/0\""
+}

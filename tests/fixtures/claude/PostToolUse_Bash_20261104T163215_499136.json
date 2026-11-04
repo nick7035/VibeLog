@@ -1,0 +1,27 @@
+{
+  "session_id": "41e4ec18-30d2-47a2-aab7-38f890aba1ec",
+  "transcript_path": "C:\\Users\\sdedu\\.claude\\projects\\C--dev-workspace-VibeLog\\41e4ec18-30d2-47a2-aab7-38f890aba1ec.jsonl",
+  "cwd": "C:\\dev\\workspace\\VibeLog",
+  "scratchpad_dir": "C:\\Users\\sdedu\\AppData\\Local\\Temp\\claude\\d513ab6c3eb0b1e4\\41e4ec18-30d2-47a2-aab7-38f890aba1ec\\scratchpad",
+  "prompt_id": "d029b37e-8b6f-4ade-89ce-b57835918df0",
+  "permission_mode": "auto",
+  "effort": {
+    "level": "medium"
+  },
+  "hook_event_name": "PostToolUse",
+  "tool_name": "Bash",
+  "tool_input": {
+    "command": "VIBELOG_DISABLE=1 timeout 180 claude -p \"지금 쓸 수 있는 도구 이름만 쉼표로 나열해. 다른 말은 하지 마.\" --output-format json --tools \"Read,Grep,Glob\" --allowedTools \"Read,Grep,Glob\" </dev/null > \"$TEMP/claude_p4.json\"; echo rc=$?; PYTHONIOENCODING=utf-8 python -c \"\nimport json,os\nd=json.load(open(os.path.join(os.environ['TEMP'],'claude_p4.json'),encoding='utf-8'))\nprint(d.get('subtype'), d.get('is_error'), repr(d.get('result')), d.get('total_cost_usd'))\"; rm -f \"$TEMP\"/claude_p*.json",
+    "timeout": 200000,
+    "description": "Test --tools restricting available tools"
+  },
+  "tool_response": {
+    "stdout": "rc=0\nsuccess False 'Glob, Grep, Read' 0.0365326",
+    "stderr": "",
+    "interrupted": false,
+    "isImage": false,
+    "noOutputExpected": false
+  },
+  "tool_use_id": "toolu_018JKi8hsNph49dzBaYJvB7J",
+  "duration_ms": 3442
+}

@@ -1,0 +1,26 @@
+{
+  "session_id": "afa7e60d-12d5-4761-9080-7d46a92fa2f3",
+  "transcript_path": "C:\\Users\\sdedu\\.claude\\projects\\C--dev-workspace-VibeLog\\afa7e60d-12d5-4761-9080-7d46a92fa2f3.jsonl",
+  "cwd": "C:\\dev\\workspace\\VibeLog",
+  "scratchpad_dir": "C:\\Users\\sdedu\\AppData\\Local\\Temp\\claude\\d513ab6c3eb0b1e4\\afa7e60d-12d5-4761-9080-7d46a92fa2f3\\scratchpad",
+  "prompt_id": "6d669f4e-a407-46eb-9662-22fa9aaae375",
+  "permission_mode": "auto",
+  "effort": {
+    "level": "medium"
+  },
+  "hook_event_name": "PostToolUse",
+  "tool_name": "Bash",
+  "tool_input": {
+    "command": "PY=\"C:/Users/sdedu/AppData/Local/Programs/Python/Python313/python.exe\"\nout=$(printf '%s' '{\"hook_event_name\":\"PostToolUse\",\"tool_name\":\"Edit\",\"tool_input\":{\"old_string\":\"가\",\"new_string\":\"나\"}}' | \"$PY\" scripts/dump_hook.py); echo \"rc=$? stdout=[$out]\"\nout=$(printf 'not json' | \"$PY\" scripts/dump_hook.py); echo \"rc=$? stdout=[$out]\"\nout=$(printf '{}' | VIBELOG_DISABLE=1 \"$PY\" scripts/dump_hook.py); echo \"disabled rc=$? stdout=[$out]\"\nls tests/fixtures/claude; cat tests/fixtures/claude/PostToolUse_Edit_*.json\nrm -f tests/fixtures/claude/*.json; ls -A tests/fixtures/claude",
+    "description": "Smoke-test dump hook then clean up"
+  },
+  "tool_response": {
+    "stdout": "rc=0 stdout=[]\nrc=0 stdout=[]\ndisabled rc=0 stdout=[]\nPostToolUse_Edit_20261104T155725_564031.json\nunparsed_none_20261104T155725_698656.json\n{\r\n  \"hook_event_name\": \"PostToolUse\",\r\n  \"tool_name\": \"Edit\",\r\n  \"tool_input\": {\r\n    \"old_string\": \"가\",\r\n    \"new_string\": \"나\"\r\n  }\r\n}",
+    "stderr": "",
+    "interrupted": false,
+    "isImage": false,
+    "noOutputExpected": false
+  },
+  "tool_use_id": "toolu_01UW4xsE1rwh5qhvmbdo45gS",
+  "duration_ms": 784
+}

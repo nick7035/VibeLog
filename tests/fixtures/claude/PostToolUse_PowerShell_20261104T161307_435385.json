@@ -1,0 +1,25 @@
+{
+  "session_id": "9f1577d8-7333-44d4-b2e5-f4a9f2b6055f",
+  "transcript_path": "C:\\Users\\sdedu\\.claude\\projects\\C--dev-workspace-VibeLog\\9f1577d8-7333-44d4-b2e5-f4a9f2b6055f.jsonl",
+  "cwd": "C:\\dev\\workspace\\VibeLog",
+  "scratchpad_dir": "C:\\Users\\sdedu\\AppData\\Local\\Temp\\claude\\d513ab6c3eb0b1e4\\9f1577d8-7333-44d4-b2e5-f4a9f2b6055f\\scratchpad",
+  "prompt_id": "1fff43ca-0a37-45c7-87f5-4aef5b627484",
+  "permission_mode": "auto",
+  "effort": {
+    "level": "medium"
+  },
+  "hook_event_name": "PostToolUse",
+  "tool_name": "PowerShell",
+  "tool_input": {
+    "command": "Get-ChildItem tests\\fixtures\\claude\\Session*.json | Sort-Object { $_.Name -replace '^.*_none_','' } | ForEach-Object { $j = Get-Content $_.FullName -Raw -Encoding utf8 | ConvertFrom-Json; \"{0}`t{1}`t{2}`t{3}{4}\" -f ($_.Name -replace '^.*_none_','' -replace '\\.json$',''), $j.hook_event_name, $j.session_id.Substring(0,8), $j.reason, $j.source }",
+    "description": "Show SessionStart/End timeline in time order"
+  },
+  "tool_response": {
+    "stdout": "20261104T160123_464371\tSessionEnd\tafa7e60d\tother\r\n20261104T160129_902546\tSessionStart\t3eb89d5e\tstartup\r\n20261104T160316_809921\tSessionStart\tf58110fd\tstartup\r\n20261104T160319_624327\tSessionEnd\tf58110fd\tresume\r\n20261104T160320_002120\tSessionStart\tafa7e60d\tresume\r\n20261104T161136_118375\tSessionEnd\t3eb89d5e\tprompt_input_exit\r\n20261104T161144_627062\tSessionStart\t27978184\tstartup\r\n20261104T161148_180700\tSessionEnd\t27978184\tresume\r\n20261104T161148_576928\tSessionStart\t3eb89d5e\tresume\r\n20261104T161210_817556\tSessionEnd\t3eb89d5e\tprompt_input_exit\r\n20261104T161226_608804\tSessionStart\t284662ec\tstartup\r\n20261104T161240_728370\tSessionEnd\t284662ec\tprompt_input_exit\r\n20261104T161246_121618\tSessionStart\t9f1577d8\tstartup",
+    "stderr": "",
+    "interrupted": false,
+    "isImage": false
+  },
+  "tool_use_id": "toolu_01KTZN5xcF4hM5iUhPckodWd",
+  "duration_ms": 534
+}

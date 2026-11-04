@@ -1,0 +1,26 @@
+{
+  "session_id": "41e4ec18-30d2-47a2-aab7-38f890aba1ec",
+  "transcript_path": "C:\\Users\\sdedu\\.claude\\projects\\C--dev-workspace-VibeLog\\41e4ec18-30d2-47a2-aab7-38f890aba1ec.jsonl",
+  "cwd": "C:\\dev\\workspace\\VibeLog",
+  "scratchpad_dir": "C:\\Users\\sdedu\\AppData\\Local\\Temp\\claude\\d513ab6c3eb0b1e4\\41e4ec18-30d2-47a2-aab7-38f890aba1ec\\scratchpad",
+  "prompt_id": "746650e9-07cc-434d-a514-e3b298e2b649",
+  "permission_mode": "auto",
+  "effort": {
+    "level": "medium"
+  },
+  "hook_event_name": "PostToolUse",
+  "tool_name": "Bash",
+  "tool_input": {
+    "command": "grep -n -i -A4 \"hook\" ~/.codex/config.toml | head -40",
+    "description": "Check hook trust entries in Codex config"
+  },
+  "tool_response": {
+    "stdout": "93:[hooks.state]\n94-\n95:[hooks.state.'C:\\Users\\sdedu\\.codex\\hooks.json:post_tool_use:0:0']\n96-trusted_hash = \"sha256:6374a769c80a311587542840e8eb35b788cae479f7b95365c7d5342d29d7fdf4\"\n97-\n98:[hooks.state.'C:\\Users\\sdedu\\.codex\\hooks.json:session_start:0:0']\n99-trusted_hash = \"sha256:b02c0ff655693ca48d4ca1b9e777b03b92fb5614b26a73e7db5173da787e3bbd\"\n100-\n101:[hooks.state.'C:\\Users\\sdedu\\.codex\\hooks.json:session_end:0:0']\n102-trusted_hash = \"sha256:c1ad684e7967bc9fd003b9308172376b7d12d8d379836b417aaee0108f5e3cca\"\n103-\n104:[hooks.state.'C:\\Users\\sdedu\\.codex\\hooks.json:user_prompt_submit:0:0']\n105-trusted_hash = \"sha256:097f19f33f65df789eadeaaef5d85a2e8de359bc9bd2784e067026715584f6ab\"\n106-\n107:[hooks.state.'C:\\Users\\sdedu\\.codex\\hooks.json:stop:0:0']\n108-trusted_hash = \"sha256:db23172cc4ac5672e7f8c56ab828a9ffc855d5e50a0761246151328195f3300f\"",
+    "stderr": "",
+    "interrupted": false,
+    "isImage": false,
+    "noOutputExpected": false
+  },
+  "tool_use_id": "toolu_01EmKWkWQYoNDMu6wkJbMxcb",
+  "duration_ms": 177
+}

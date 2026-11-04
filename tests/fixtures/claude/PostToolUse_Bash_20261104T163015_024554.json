@@ -1,0 +1,26 @@
+{
+  "session_id": "41e4ec18-30d2-47a2-aab7-38f890aba1ec",
+  "transcript_path": "C:\\Users\\sdedu\\.claude\\projects\\C--dev-workspace-VibeLog\\41e4ec18-30d2-47a2-aab7-38f890aba1ec.jsonl",
+  "cwd": "C:\\dev\\workspace\\VibeLog",
+  "scratchpad_dir": "C:\\Users\\sdedu\\AppData\\Local\\Temp\\claude\\d513ab6c3eb0b1e4\\41e4ec18-30d2-47a2-aab7-38f890aba1ec\\scratchpad",
+  "prompt_id": "78b2c210-23f3-4100-b665-894bc3ab4c08",
+  "permission_mode": "auto",
+  "effort": {
+    "level": "medium"
+  },
+  "hook_event_name": "PostToolUse",
+  "tool_name": "Bash",
+  "tool_input": {
+    "command": "cd /c/dev/workspace/VibeLog; sed -n '/^## 11\\./,/^## 12\\./p' docs/PRD.md; sed -n '/^## 14\\./,$p' docs/PRD.md",
+    "description": "Show PRD chapters 11 and 14"
+  },
+  "tool_response": {
+    "stdout": "## 11. 개발 일정\n\n주 8\\~10시간 기준으로 MVP는 8주, Codex까지 10주입니다. 핵심은 2주차 끝부터 수집을 실제 프로젝트에 켜 두는 것입니다. 그래야 M3에서 노트를 만들 때 진짜 데이터가 있습니다.\n\n```text\n주차        0   1   2   3   4   5   6   7   8   9   10\nM0 착수 전  ◆\nM1 수집     [=======]                                   ← 2주차 끝부터 실제 프로젝트에 켜 둠\nM2 Git              [===]\nM3 노트                 [=======]\nM4 Notion·복습                  [=======]\nM5 안정화                               [===]\nP1 Codex                                    [- - - -]  (MVP 이후)\n```\n\n| 단계 | 할 일 | 완료 기준 |\n| --- | --- | --- |\n| M0 착수 전 확인 | 14장 체크리스트, fixture 수집 | 두 CLI의 실제 Hook 입력 샘플이 `tests/fixtures/`에 있음 |\n| M1 Claude 수집 | `hook.py`, 스풀, ingest, DB, `install-hooks`, `add`, `pause`, `doctor` | 실제 세션 하루치가 턴 단위로 DB에 쌓이고 중복 0건 |\n| M2 Git 스냅샷 | `snapshot.py`, diff 귀속, 사용자 수정 분리 | 12장의 Git 관련 테스트 통과, 내 `git status`가 오염되지 않음 |\n| M3 노트 생성 | `note.py`, 프롬프트, Pydantic 검사, 로컬 Markdown 출력 | 지난 2주 세션 중 5개를 노트로 만들어 보고, 3개 이상이 \"읽을 만하다\" |\n| M4 Notion · 복습 | `notion.py`, 3개 DB 자동 생성, upsert, `sync`, Next Review | 노트 게시→승인→복습 뷰 등장까지 한 바퀴, 중복 페이지 0 |\n| M5 안정화 | 마스킹 강화, 재부팅 복구, 버그 수정 | 12장 전체 통과, 1주일 동안 손 안 대고 수집 유지 |\n| P1 Codex 수집 | `providers/codex.py`, turn\\_id 매핑 | Codex 세션이 같은 노트 흐름으로 나옴 (근거 수준 Correlated) |\n\n한 단계가 계획보다 1주 넘게 밀리면 일정을 미루지 않고 그 단계의 범위를 줄입니다. 예를 들어 M4가 밀리면 복습 자동 간격을 빼고 Next Review를 수동으로 적습니다.\n\n## 12. 인수 테스트\n## 14. 리스크와 1인 운영 원칙\n\n가장 큰 리스크는 기술이 아니라 \"다 만들기 전에 지쳐서 멈추는 것\"입니다. 그래서 2주차부터 실제로 쓰는 상태를 만드는 것을 일정의 기준으로 삼았습니다.\n\n| 리스크 | 대응 |\n| --- | --- |\n| 중간에 동기를 잃고 멈춤 | M1에서 수집부터 만들어 데이터가 쌓이게 함. 언제 다시 시작해도 쌓인 데이터로 노트를 만들 수 있음 |\n| 노트가 쌓이기만 하고 안 읽힘 | 주 1회 15분 회고(Draft 정리 + 복습 뷰). M4 뒤 2주 동안 안 읽힌다면 노트 단위와 분량을 다시 설계 |\n| CLI Hook 스키마 변경 | 실제 입력을 fixture로 저장하고 providers/로 분리. 알 수 없는 필드는 payload\\_json에 그대로 보관. CLI 업데이트 후 `vibelog doctor`로 확인 |\n| `claude -p` 사용량·정책 변경 | 하루 노트 수가 적어 사용량 영향 작음. 막히면 프롬프트 파일을 열어 대화형으로 실행하는 수동 경로도 유지 |\n| LLM의 잘못된 구조 설명 | 근거 ID 필수, \"추론\" 라벨, Draft 검토 후에만 Published |\n| 민감 코드 외부 전송 | 등록 프로젝트만 수집, 두 번 마스킹, 민감 프로젝트는 capture\\_enabled=0 |\n| 큰 리포에서 Hook 지연 | 스냅샷 2초 초과 시 해당 프로젝트 스냅샷 자동 비활성화 |\n\n**착수 전 30분 확인할 것 (M0)**\n\n- [ ] 설치된 Claude Code에 \"stdin을 파일로 덤프만 하는\" Hook을 달고 세션 하나를 돌려, 이벤트별 실제 필드를 fixture로 저장한다. 특히 Stop의 `last_assistant_message` 유무와 PostToolUse Edit의 `tool_input` 모양을 확인한다.\n- [ ] 같은 방식으로 Codex CLI Hook 입력을 저장하고, 파일 수정이 PostToolUse에 정말 안 잡히는지 확인한다.\n- [ ] Windows에서 Hook 명령이 어떤 셸로 실행되는지 확인하고, Python 경로를 절대경로로 지정한다.\n- [ ] `claude -p --output-format json --allowedTools \"Read,Grep,Glob\"`가 현재 버전에서 동작하는지 확인한다.\n- [ ] Notion integration을 만들고 허브 페이지에 연결한 뒤, `2026-03-11` 버전으로 data source 하나에 페이지를 만들어 본다.\n\n**참고 문서**\n\n- [Claude Code Hooks](https://code.claude.com/docs/en/hooks)\n- [Codex Hooks](https://developers.openai.com/codex/hooks)\n- [Codex CLI Hooks: Complete Guide (Daniel Vaughan)](https://codex.danielvaughan.com/2026/04/15/codex-cli-hooks-complete-guide-events-policy-patterns/) — PostToolUse가 Bash 전용이라는 근거\n- [Notion API Upgrade Guide 2026-03-11](https://developers.notion.com/guides/get-started/upgrade-guide-2026-03-11)\n- [Notion API Request Limits](https://developers.notion.com/reference/request-limits)",
+    "stderr": "",
+    "interrupted": false,
+    "isImage": false,
+    "noOutputExpected": false
+  },
+  "tool_use_id": "toolu_01LRG5gcDUJtLse2g478qjMA",
+  "duration_ms": 288
+}

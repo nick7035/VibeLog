@@ -1,0 +1,25 @@
+{
+  "session_id": "41e4ec18-30d2-47a2-aab7-38f890aba1ec",
+  "transcript_path": "C:\\Users\\sdedu\\.claude\\projects\\C--dev-workspace-VibeLog\\41e4ec18-30d2-47a2-aab7-38f890aba1ec.jsonl",
+  "cwd": "C:\\dev\\workspace\\VibeLog",
+  "scratchpad_dir": "C:\\Users\\sdedu\\AppData\\Local\\Temp\\claude\\d513ab6c3eb0b1e4\\41e4ec18-30d2-47a2-aab7-38f890aba1ec\\scratchpad",
+  "prompt_id": "14287627-911b-4323-885d-b8a6b8138f68",
+  "permission_mode": "auto",
+  "effort": {
+    "level": "medium"
+  },
+  "hook_event_name": "PostToolUse",
+  "tool_name": "PowerShell",
+  "tool_input": {
+    "command": "cmdkey /list | Select-String -Pattern \"vibelog|notion\" -Context 0,2",
+    "description": "List credential target names matching vibelog/notion"
+  },
+  "tool_response": {
+    "stdout": ">     Target: LegacyGeneric:target=vibelog\r\n      Type: Generic \r\n>     User: notion",
+    "stderr": "",
+    "interrupted": false,
+    "isImage": false
+  },
+  "tool_use_id": "toolu_01CveUCemaMXjmxFfXhu9VnT",
+  "duration_ms": 593
+}

@@ -1,0 +1,26 @@
+{
+  "session_id": "41e4ec18-30d2-47a2-aab7-38f890aba1ec",
+  "transcript_path": "C:\\Users\\sdedu\\.claude\\projects\\C--dev-workspace-VibeLog\\41e4ec18-30d2-47a2-aab7-38f890aba1ec.jsonl",
+  "cwd": "C:\\dev\\workspace\\VibeLog\\tests\\fixtures\\claude",
+  "scratchpad_dir": "C:\\Users\\sdedu\\AppData\\Local\\Temp\\claude\\d513ab6c3eb0b1e4\\41e4ec18-30d2-47a2-aab7-38f890aba1ec\\scratchpad",
+  "prompt_id": "78b2c210-23f3-4100-b665-894bc3ab4c08",
+  "permission_mode": "auto",
+  "effort": {
+    "level": "medium"
+  },
+  "hook_event_name": "PostToolUse",
+  "tool_name": "Bash",
+  "tool_input": {
+    "command": "cd /c/dev/workspace/VibeLog/tests/fixtures/claude && PYTHONIOENCODING=utf-8 python - <<'EOF'\nimport json,glob\nstops=glob.glob(\"Stop_*.json\"); print(\"Stop files:\",len(stops))\nfor f in stops[:3]:\n    d=json.load(open(f,encoding=\"utf-8\")); print(\" \",f,\"last_assistant_message\" in d, sorted(d))\nfor f in glob.glob(\"PostToolUse_Edit_*.json\")[:1]:\n    d=json.load(open(f,encoding=\"utf-8\")); print(\"Edit keys:\",sorted(d)); print(\" tool_input keys:\",sorted(d[\"tool_input\"])); print(\" tool_response type:\",type(d[\"tool_response\"]).__name__, sorted(d[\"tool_response\"]) if isinstance(d[\"tool_response\"],dict) else \"\")\nfor f in glob.glob(\"PostToolUse_Write_*.json\")[:1]:\n    d=json.load(open(f,encoding=\"utf-8\")); print(\"Write tool_input keys:\",sorted(d[\"tool_input\"]))\nprint(\"MultiEdit:\",len(glob.glob(\"*MultiEdit*\")), \"UserPromptSubmit:\",len(glob.glob(\"UserPromptSubmit_*\")))\nEOF\nls /c/dev/workspace/VibeLog/tests/fixtures/claude | wc -l; ls /c/dev/workspace/VibeLog/docs",
+    "description": "Check Claude fixtures for checklist item 1"
+  },
+  "tool_response": {
+    "stdout": "Stop files: 27\r\n  Stop_none_20261104T155752_174941.json True ['background_tasks', 'cwd', 'effort', 'hook_event_name', 'last_assistant_message', 'permission_mode', 'prompt_id', 'scratchpad_dir', 'session_crons', 'session_id', 'stop_hook_active', 'transcript_path']\r\n  Stop_none_20261104T155831_668276.json True ['background_tasks', 'cwd', 'effort', 'hook_event_name', 'last_assistant_message', 'permission_mode', 'prompt_id', 'scratchpad_dir', 'session_crons', 'session_id', 'stop_hook_active', 'transcript_path']\r\n  Stop_none_20261104T155954_387361.json True ['background_tasks', 'cwd', 'effort', 'hook_event_name', 'last_assistant_message', 'permission_mode', 'prompt_id', 'scratchpad_dir', 'session_crons', 'session_id', 'stop_hook_active', 'transcript_path']\r\nEdit keys: ['cwd', 'duration_ms', 'effort', 'hook_event_name', 'permission_mode', 'prompt_id', 'scratchpad_dir', 'session_id', 'tool_input', 'tool_name', 'tool_response', 'tool_use_id', 'transcript_path']\r\n tool_input keys: ['file_path', 'new_string', 'old_string', 'replace_all']\r\n tool_response type: dict ['filePath', 'newString', 'oldString', 'originalFile', 'replaceAll', 'structuredPatch', 'userModified']\r\nWrite tool_input keys: ['content', 'file_path']\r\nMultiEdit: 0 UserPromptSubmit: 27\r\n126\nPRD.md\nVibeLog PRD v1.1 (1인 개발판).docx",
+    "stderr": "",
+    "interrupted": false,
+    "isImage": false,
+    "noOutputExpected": false
+  },
+  "tool_use_id": "toolu_01PQNtLgKcCrtqARHQ1JEFa4",
+  "duration_ms": 306
+}

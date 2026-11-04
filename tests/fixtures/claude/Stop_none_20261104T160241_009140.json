@@ -1,0 +1,16 @@
+{
+  "session_id": "3eb89d5e-e3a6-42dd-bc53-d5063dc959f8",
+  "transcript_path": "C:\\Users\\sdedu\\.claude\\projects\\C--dev-workspace-VibeLog\\3eb89d5e-e3a6-42dd-bc53-d5063dc959f8.jsonl",
+  "cwd": "C:\\dev\\workspace\\VibeLog",
+  "scratchpad_dir": "C:\\Users\\sdedu\\AppData\\Local\\Temp\\claude\\d513ab6c3eb0b1e4\\3eb89d5e-e3a6-42dd-bc53-d5063dc959f8\\scratchpad",
+  "prompt_id": "882824da-a03c-4387-9843-d8587d2432d3",
+  "permission_mode": "auto",
+  "effort": {
+    "level": "medium"
+  },
+  "hook_event_name": "Stop",
+  "stop_hook_active": false,
+  "last_assistant_message": "`README.md`를 만들었습니다. 내용은 `docs/PRD.md`와 `CLAUDE.md`를 기준으로 했습니다.\n\n**들어간 내용**\n- **현재 상태:** 지금은 M0 단계이고, `vibelog` 패키지와 명령은 아직 없다고 분명히 적었습니다. M0~P1 단계는 표로 정리했습니다.\n- **동작 방식:** 수집 → 스풀 → SQLite → 노트 → Notion 흐름을 담았습니다. Hook, Git, 노트, Notion에 적용되는 핵심 규칙도 요약했습니다.\n- **사용법:** PRD에 나온 CLI 명령을 정리했습니다. 아직 구현 전이라 \"목표\"로 표시했습니다.\n- **데이터와 보안:** 저장 위치, 외부로 나가는 경로 2개, 기본 제외 경로, 마스킹, keyring 사용을 적었습니다.\n- **개발:** 기술 스택, 테스트 방식, 지금 저장소에 있는 파일(`scripts/dump_hook.py`, fixture)을 정리했습니다.\n\n**직접 확인할 것**\n- 아직 `pyproject.toml`이 없어서 \"개발\" 섹션의 `uv sync`, `uv run pytest`는 지금 실행되지 않습니다. 이 명령들은 M1 이후 기준입니다.\n- 사용법 블록은 PRD를 옮긴 것이라, 실제 구현하면서 명령 이름이나 옵션이 바뀌면 같이 고쳐야 합니다.",
+  "background_tasks": [],
+  "session_crons": []
+}

@@ -1,0 +1,106 @@
+# VibeLog
+
+Claude Code·Codex CLI 작업을 Hook으로 수집해, **실제 코드 변경을 근거로 한 학습 노트**를 Notion에 만드는 개인용 도구.
+
+> "내가 물어본 것 → AI가 바꾼 코드 → 검증 여부 → 배운 개념 → 복습"을 한 노트로 잇는다.
+
+- 1인 개발, 개인 사용 전용 (Windows 11, Python 3.12+, Claude Code 구독)
+- 전체 요구사항: [`docs/PRD.md`](docs/PRD.md) (v1.1)
+- 작업 규칙: [`CLAUDE.md`](CLAUDE.md)
+
+## 현재 상태
+
+**M1 Claude 수집 진행 중.** 구현과 테스트(`uv run pytest` 23개)는 끝났고, 2026-11-04부터 이 저장소에서 실제 수집을 켜 두고 있다.
+M1 완료 기준(실제 세션 하루치가 턴 단위로 DB에 쌓이고 중복 0건)을 확인하면 M1을 끝낸다.
+
+지금 동작하는 명령은 `add`, `pause`, `resume`, `install-hooks`, `doctor`이다. 아래 "사용법"의 나머지는 PRD 기준의 목표 동작이다.
+실제 Hook 입력 fixture는 `tests/fixtures/claude/`, `tests/fixtures/codex/`에 있다.
+
+| 단계 | 내용 | 상태 |
+| --- | --- | --- |
+| M0 | 실제 Hook 입력 fixture 수집, 14장 체크리스트 | 완료 (2026-11-04) |
+| M1 | Claude 수집: `hook.py`, 스풀, ingest, DB, `install-hooks`, `add`, `pause`, `doctor` | 진행 중 (실사용 확인) |
+| M2 | Git 스냅샷, diff 귀속, 사용자 수정 분리 | - |
+| M3 | 노트 생성 (`claude -p`, Pydantic 검사, 로컬 Markdown) | - |
+| M4 | Notion 게시·동기화, Next Review 복습 | - |
+| M5 | 안정화 | - |
+| P1 | Codex CLI 수집 | MVP 이후 |
+
+## 동작 방식
+
+```text
+[자동 · 내 PC 안에서만]
+CLI Hook → hook.py (마스킹·Git 스냅샷) → spool/*.json → ingest 워커 → SQLite
+
+[수동 · 내가 명령할 때만 외부 전송]
+SQLite → vibelog note (claude -p) → Notion Draft → 내가 승인(Published) → 복습 뷰
+                         vibelog sync: 승인 상태·복습일을 DB에 반영
+```
+
+- **수집:** Hook은 표준 라이브러리만 쓰고, 어떤 오류에도 `exit 0`·stdout 무출력으로 CLI를 방해하지 않는다. 스풀에 원자적으로 쓰고 끝낸다.
+- **Git 귀속:** 임시 `GIT_INDEX_FILE`로 턴 시작·끝의 트리를 `write-tree`해 비교한다. 사용자의 staging·브랜치·작업 트리는 건드리지 않는다.
+- **노트:** 세션(또는 커밋) 단위. 근거 ID 없는 주장은 "추론", 테스트 로그가 없으면 검증은 "미실행"으로 표시한다.
+- **Notion:** UI 역할. AI 영역(토글)만 갱신하고 "내 메모"와 Status는 덮어쓰지 않는다.
+
+## 사용법 (목표)
+
+```powershell
+uv tool install -e .          # vibelog 명령 설치
+vibelog install-hooks         # Claude Code Hook + 워커(작업 스케줄러) 등록
+vibelog add C:\path\to\repo   # 수집할 프로젝트 등록 (미등록 폴더는 수집 안 함)
+vibelog doctor                # Hook·워커·스풀·오류·Notion 연결 상태
+
+vibelog note                  # 오늘 끝난 세션마다 노트 1개 생성 → Notion Draft
+vibelog note --session <id>   # 특정 세션
+vibelog note --commit <sha>   # 커밋에 들어간 변경
+vibelog note --since 2h       # 최근 2시간
+vibelog sync                  # 승인 상태·복습일 동기화, 밀린 게시 재시도
+
+vibelog pause [프로젝트] / vibelog resume
+vibelog forget --session <id> # DB·스풀에서 삭제, Notion 페이지는 휴지통
+vibelog export                # JSON 내보내기
+vibelog move <이전> <새>       # 폴더 이동 수동 연결
+```
+
+`VIBELOG_DISABLE=1` 환경 변수가 있으면 Hook은 아무것도 수집하지 않는다.
+워커가 꺼져 있어도 이벤트는 스풀에 쌓이고, `vibelog note`·`vibelog sync`는 시작할 때 스풀을 먼저 처리한다.
+
+## 데이터와 보안
+
+- 데이터 위치: `%LOCALAPPDATA%\VibeLog\` (`vibelog.db`, `spool\`, `tmp\`, `logs\`). Hook 오류는 `spool\_errors.log`에만 남는다.
+- 로컬 SQLite가 원본, Notion은 파생본.
+- 외부로 나가는 길은 `vibelog note`(`claude -p`, 읽기 전용 도구만 허용)와 `vibelog sync`/게시(Notion) 두 개뿐이며, 둘 다 내가 명령할 때만 열린다.
+- 기본 제외 경로: `.git/`, `node_modules/`, `.venv/`, `venv/`, `dist/`, `build/`, `.next/`, `__pycache__/`, `.env*`, `*.pem`, `*.key`, `*.pfx`, `id_rsa*`, `*.sqlite`, `secrets.*`. 프로젝트 루트의 `.vibelogignore`로 추가.
+- 토큰 패턴·`password=` 할당·고엔트로피 문자열은 저장 전과 전송 전 두 번 `[REDACTED]` 처리.
+- Notion 토큰은 `keyring`(Windows 자격 증명 관리자)에만 저장.
+
+## 개발
+
+```powershell
+uv sync                  # 의존성 설치
+uv run pytest            # 테스트
+uv run vibelog doctor    # 상태 확인
+```
+
+- 스택: Python 3.12+, `uv`, typer · pydantic · httpx · keyring · python-ulid · pytest, 표준 `sqlite3`
+- 마이그레이션: `migrations/NNN_*.sql` + `PRAGMA user_version`
+- 테스트 입력은 `tests/fixtures/`의 실제 Hook 샘플을 쓴다.
+- 기능 구현 전에 해당 단계의 인수 테스트(PRD 12장)를 먼저 작성한다.
+
+### 현재 저장소 내용
+
+```text
+README.md                   이 문서
+CLAUDE.md                   Claude Code 작업 규칙
+pyproject.toml              패키지 정의 (uv)
+docs/PRD.md                 요구사항 (기준 문서)
+migrations/001_init.sql     M1 테이블: projects, sessions, turns, events
+src/vibelog/hook.py         Hook 진입점: stdin → 등록 확인 → 마스킹 → 스풀 (표준 라이브러리만)
+src/vibelog/ingest.py       스풀 → SQLite, 중복 제거, 세션·턴 조립
+src/vibelog/providers/      Claude 이벤트 정규화
+src/vibelog/db.py           연결, 마이그레이션, Hook용 projects.json
+src/vibelog/cli.py          add, pause, resume, install-hooks, doctor
+scripts/dump_hook.py        M0 임시 Hook: stdin을 fixture로 덤프 (fixture를 다시 모을 때만 사용)
+tests/                      M1 인수 테스트, fixtures/claude·codex 실제 Hook 입력 샘플
+```
+

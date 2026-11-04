@@ -1,0 +1,53 @@
+{
+  "session_id": "afa7e60d-12d5-4761-9080-7d46a92fa2f3",
+  "transcript_path": "C:\\Users\\sdedu\\.claude\\projects\\C--dev-workspace-VibeLog\\afa7e60d-12d5-4761-9080-7d46a92fa2f3.jsonl",
+  "cwd": "C:\\dev\\workspace\\VibeLog\\tests\\fixtures\\claude",
+  "scratchpad_dir": "C:\\Users\\sdedu\\AppData\\Local\\Temp\\claude\\d513ab6c3eb0b1e4\\afa7e60d-12d5-4761-9080-7d46a92fa2f3\\scratchpad",
+  "prompt_id": "c48fcd78-9465-4044-a943-e77529935464",
+  "permission_mode": "auto",
+  "effort": {
+    "level": "medium"
+  },
+  "hook_event_name": "PostToolUse",
+  "tool_name": "Edit",
+  "tool_input": {
+    "file_path": "C:\\dev\\workspace\\VibeLog\\.claude\\settings.local.json",
+    "old_string": "    \"Stop\": [",
+    "new_string": "    \"PostToolUseFailure\": [\n      {\n        \"matcher\": \"*\",\n        \"hooks\": [\n          { \"type\": \"command\", \"command\": \"\\\"C:/Users/sdedu/AppData/Local/Programs/Python/Python313/python.exe\\\" \\\"C:/dev/workspace/VibeLog/scripts/dump_hook.py\\\"\", \"timeout\": 5 }\n        ]\n      }\n    ],\n    \"Stop\": [",
+    "replace_all": false
+  },
+  "tool_response": {
+    "filePath": "C:\\dev\\workspace\\VibeLog\\.claude\\settings.local.json",
+    "oldString": "    \"Stop\": [",
+    "newString": "    \"PostToolUseFailure\": [\n      {\n        \"matcher\": \"*\",\n        \"hooks\": [\n          { \"type\": \"command\", \"command\": \"\\\"C:/Users/sdedu/AppData/Local/Programs/Python/Python313/python.exe\\\" \\\"C:/dev/workspace/VibeLog/scripts/dump_hook.py\\\"\", \"timeout\": 5 }\n        ]\n      }\n    ],\n    \"Stop\": [",
+    "originalFile": "{\n  \"hooks\": {\n    \"SessionStart\": [\n      {\n        \"hooks\": [\n          { \"type\": \"command\", \"command\": \"\\\"C:/Users/sdedu/AppData/Local/Programs/Python/Python313/python.exe\\\" \\\"C:/dev/workspace/VibeLog/scripts/dump_hook.py\\\"\", \"timeout\": 5 }\n        ]\n      }\n    ],\n    \"UserPromptSubmit\": [\n      {\n        \"hooks\": [\n          { \"type\": \"command\", \"command\": \"\\\"C:/Users/sdedu/AppData/Local/Programs/Python/Python313/python.exe\\\" \\\"C:/dev/workspace/VibeLog/scripts/dump_hook.py\\\"\", \"timeout\": 5 }\n        ]\n      }\n    ],\n    \"PostToolUse\": [\n      {\n        \"matcher\": \"*\",\n        \"hooks\": [\n          { \"type\": \"command\", \"command\": \"\\\"C:/Users/sdedu/AppData/Local/Programs/Python/Python313/python.exe\\\" \\\"C:/dev/workspace/VibeLog/scripts/dump_hook.py\\\"\", \"timeout\": 5 }\n        ]\n      }\n    ],\n    \"Stop\": [\n      {\n        \"hooks\": [\n          { \"type\": \"command\", \"command\": \"\\\"C:/Users/sdedu/AppData/Local/Programs/Python/Python313/python.exe\\\" \\\"C:/dev/workspace/VibeLog/scripts/dump_hook.py\\\"\", \"timeout\": 5 }\n        ]\n      }\n    ],\n    \"SessionEnd\": [\n      {\n        \"hooks\": [\n          { \"type\": \"command\", \"command\": \"\\\"C:/Users/sdedu/AppData/Local/Programs/Python/Python313/python.exe\\\" \\\"C:/dev/workspace/VibeLog/scripts/dump_hook.py\\\"\", \"timeout\": 5 }\n        ]\n      }\n    ]\n  }\n}\n",
+    "structuredPatch": [
+      {
+        "oldStart": 22,
+        "oldLines": 6,
+        "newStart": 22,
+        "newLines": 14,
+        "lines": [
+          "         ]",
+          "       }",
+          "     ],",
+          "+    \"PostToolUseFailure\": [",
+          "+      {",
+          "+        \"matcher\": \"*\",",
+          "+        \"hooks\": [",
+          "+          { \"type\": \"command\", \"command\": \"\\\"C:/Users/sdedu/AppData/Local/Programs/Python/Python313/python.exe\\\" \\\"C:/dev/workspace/VibeLog/scripts/dump_hook.py\\\"\", \"timeout\": 5 }",
+          "+        ]",
+          "+      }",
+          "+    ],",
+          "     \"Stop\": [",
+          "       {",
+          "         \"hooks\": ["
+        ]
+      }
+    ],
+    "userModified": false,
+    "replaceAll": false
+  },
+  "tool_use_id": "toolu_01ActLkZ5LndTSAy9cPwTD5g",
+  "duration_ms": 62
+}

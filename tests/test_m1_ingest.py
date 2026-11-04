@@ -1,0 +1,121 @@
+"""M1 인수 테스트: 스풀 → ingest → SQLite (PRD 12장 중 수집·세션·턴 범위 항목)."""
+
+from __future__ import annotations
+
+from conftest import (cli, db, ingest, load_fixture, make_repo, run_hook, run_hooks,
+                      session_fixtures)
+
+UPS = "UserPromptSubmit_none_20261104T161231_446069.json"
+
+
+# PRD 12: 같은 Hook 이벤트를 3번 스풀에 넣어도 DB에는 1건만 저장된다.
+
+def test_same_event_three_times_stored_once(home, tmp_path):
+    proj = make_repo(tmp_path / "proj")
+    cli("add", str(proj))
+    payload = load_fixture(UPS, cwd=str(proj))
+
+    for _ in range(3):
+        assert run_hook(payload).returncode == 0
+    ingest()
+    # 다른 ingest 실행에 같은 이벤트가 또 들어와도 마찬가지
+    run_hook(payload)
+    ingest()
+
+    with db(home) as conn:
+        assert conn.execute("SELECT COUNT(*) FROM events").fetchone()[0] == 1
+        # UserPromptSubmit 중복이 턴을 늘리지도 않는다
+        assert conn.execute("SELECT COUNT(*) FROM turns").fetchone()[0] == 1
+        assert conn.execute("SELECT COUNT(*) FROM sessions").fetchone()[0] == 1
+
+
+# PRD 12: Stop은 턴 완료로, SessionEnd는 세션 종료로 처리된다.
+
+def test_stop_completes_turn_and_session_end_ends_session(home, tmp_path):
+    proj = make_repo(tmp_path / "proj")
+    cli("add", str(proj))
+    # 실제 세션 284662ec: SessionStart → UserPromptSubmit → Stop → SessionEnd
+    start, prompt, stop, end = session_fixtures("284662ec")
+    ups = load_fixture(prompt)
+    stp = load_fixture(stop)
+
+    run_hooks([start, prompt], cwd=proj)
+    ingest()
+    with db(home) as conn:
+        turn = conn.execute("SELECT * FROM turns").fetchone()
+        assert turn["status"] == "open"
+        assert turn["ordinal"] == 1
+        assert turn["external_turn_id"] == ups["prompt_id"]
+        assert turn["prompt_text"] == ups["prompt"]
+
+    run_hooks([stop], cwd=proj)
+    ingest()
+    with db(home) as conn:
+        turn = conn.execute("SELECT * FROM turns").fetchone()
+        session = conn.execute("SELECT * FROM sessions").fetchone()
+        assert turn["status"] == "completed"
+        assert turn["assistant_text"] == stp["last_assistant_message"]
+        # Stop은 세션을 끝내지 않는다
+        assert session["status"] == "active"
+        assert session["ended_at"] is None
+
+    run_hooks([end], cwd=proj)
+    ingest()
+    with db(home) as conn:
+        session = conn.execute("SELECT * FROM sessions").fetchone()
+        assert session["status"] == "ended"
+        assert session["ended_at"] is not None
+        assert session["provider"] == "claude"
+        assert session["external_session_id"] == ups["session_id"]
+        # SessionEnd의 prompt_id는 새 턴이 아니다
+        assert conn.execute("SELECT COUNT(*) FROM turns").fetchone()[0] == 1
+
+
+# PRD 12: 종료된 세션을 --resume으로 이어하면 새 세션이 아니라 기존 세션이 다시 열리고, 턴 번호가 이어진다.
+
+def test_resume_reopens_session_and_continues_ordinals(home, tmp_path):
+    proj = make_repo(tmp_path / "proj")
+    cli("add", str(proj))
+    # 실제 세션 afa7e60d: 3턴 → SessionEnd → (다른 세션 f58110fd에서 /resume) → SessionStart(resume) → 2턴 → SessionEnd
+    before = session_fixtures("afa7e60d", start="20261104T155824_325090", end="20261104T160123_464371")
+    other = session_fixtures("f58110fd")
+    after = session_fixtures("afa7e60d", start="20261104T160320_002120", end="20261104T161434_173795")
+    sid = load_fixture(before[0])["session_id"]
+
+    run_hooks(before, cwd=proj)
+    ingest()
+    with db(home) as conn:
+        s = conn.execute("SELECT * FROM sessions WHERE external_session_id = ?", (sid,)).fetchone()
+        assert s["status"] == "ended"
+        assert s["ended_at"] is not None
+        assert [r[0] for r in conn.execute(
+            "SELECT ordinal FROM turns WHERE session_id = ? ORDER BY ordinal", (s["id"],))] == [1, 2, 3]
+    original_id = s["id"]
+
+    run_hooks(other, cwd=proj)
+    run_hooks(after[:2], cwd=proj)  # SessionStart(resume), UserPromptSubmit
+    ingest()
+    with db(home) as conn:
+        rows = conn.execute("SELECT * FROM sessions WHERE external_session_id = ?", (sid,)).fetchall()
+        assert len(rows) == 1
+        assert rows[0]["id"] == original_id
+        assert rows[0]["status"] == "active"
+        assert rows[0]["ended_at"] is None
+
+    run_hooks(after[2:], cwd=proj)
+    ingest()
+    expected_prompt_ids = []
+    for name in before + after:
+        p = load_fixture(name)
+        if p["hook_event_name"] == "UserPromptSubmit":
+            expected_prompt_ids.append(p["prompt_id"])
+    with db(home) as conn:
+        turns = conn.execute(
+            "SELECT ordinal, external_turn_id, status FROM turns WHERE session_id = ? ORDER BY ordinal",
+            (original_id,)).fetchall()
+        assert [t["ordinal"] for t in turns] == [1, 2, 3, 4, 5]
+        assert [t["external_turn_id"] for t in turns] == expected_prompt_ids
+        assert all(t["status"] == "completed" for t in turns)
+        assert conn.execute("SELECT status FROM sessions WHERE id = ?", (original_id,)).fetchone()[0] == "ended"
+        # /resume을 친 쪽 세션(f58110fd)은 별개 세션으로 남는다
+        assert conn.execute("SELECT COUNT(*) FROM sessions").fetchone()[0] == 2

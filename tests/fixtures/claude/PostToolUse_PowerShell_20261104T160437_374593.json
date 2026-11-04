@@ -1,0 +1,25 @@
+{
+  "session_id": "3eb89d5e-e3a6-42dd-bc53-d5063dc959f8",
+  "transcript_path": "C:\\Users\\sdedu\\.claude\\projects\\C--dev-workspace-VibeLog\\3eb89d5e-e3a6-42dd-bc53-d5063dc959f8.jsonl",
+  "cwd": "C:\\dev\\workspace\\VibeLog",
+  "scratchpad_dir": "C:\\Users\\sdedu\\AppData\\Local\\Temp\\claude\\d513ab6c3eb0b1e4\\3eb89d5e-e3a6-42dd-bc53-d5063dc959f8\\scratchpad",
+  "prompt_id": "d77385fa-7112-488e-af57-dbf8d79d5199",
+  "permission_mode": "auto",
+  "effort": {
+    "level": "medium"
+  },
+  "hook_event_name": "PostToolUse",
+  "tool_name": "PowerShell",
+  "tool_input": {
+    "command": "python --version",
+    "description": "Show Python version"
+  },
+  "tool_response": {
+    "stdout": "Python 3.13.15",
+    "stderr": "",
+    "interrupted": false,
+    "isImage": false
+  },
+  "tool_use_id": "toolu_01EzVyRd8sBh5ypqgo8KevuX",
+  "duration_ms": 559
+}

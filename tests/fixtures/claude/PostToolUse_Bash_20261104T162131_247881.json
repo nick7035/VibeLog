@@ -1,0 +1,27 @@
+{
+  "session_id": "41e4ec18-30d2-47a2-aab7-38f890aba1ec",
+  "transcript_path": "C:\\Users\\sdedu\\.claude\\projects\\C--dev-workspace-VibeLog\\41e4ec18-30d2-47a2-aab7-38f890aba1ec.jsonl",
+  "cwd": "C:\\dev\\workspace\\VibeLog",
+  "scratchpad_dir": "C:\\Users\\sdedu\\AppData\\Local\\Temp\\claude\\d513ab6c3eb0b1e4\\41e4ec18-30d2-47a2-aab7-38f890aba1ec\\scratchpad",
+  "prompt_id": "746650e9-07cc-434d-a514-e3b298e2b649",
+  "permission_mode": "auto",
+  "effort": {
+    "level": "medium"
+  },
+  "hook_event_name": "PostToolUse",
+  "tool_name": "Bash",
+  "tool_input": {
+    "command": "cd /c/dev/workspace/VibeLog; rm tests/fixtures/codex/unparsed_*; echo \"VIBELOG_DISABLE=[$VIBELOG_DISABLE]\"; powershell -NoProfile -Command \"[Environment]::GetEnvironmentVariable('VIBELOG_DISABLE','User'); [Environment]::GetEnvironmentVariable('VIBELOG_DISABLE','Machine')\"; find /c/Users /c/dev -name \"*_none_20261104T161[6-9]*.json\" -newer ~/.codex/hooks.json 2>/dev/null | head; ls -la /c/Users | grep -i sandbox",
+    "description": "Clean test files, look for misplaced samples and sandbox users"
+  },
+  "tool_response": {
+    "stdout": "VIBELOG_DISABLE=[]\n/c/dev/workspace/VibeLog/tests/fixtures/claude/Stop_none_20261104T161713_725647.json\n/c/dev/workspace/VibeLog/tests/fixtures/claude/UserPromptSubmit_none_20261104T161854_997352.json",
+    "stderr": "",
+    "interrupted": false,
+    "isImage": false,
+    "returnCodeInterpretation": "No matches found",
+    "noOutputExpected": false
+  },
+  "tool_use_id": "toolu_01LBQJvrYsGJFCLmsLnAC6WJ",
+  "duration_ms": 96108
+}

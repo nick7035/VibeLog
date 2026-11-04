@@ -1,0 +1,15 @@
+{
+  "session_id": "01a1a574-3435-70d2-a4ce-024fc2c9fd1e",
+  "turn_id": "01a1a575-18eb-7620-8f68-3f3ff8da2e1c",
+  "transcript_path": "C:\\Users\\sdedu\\.codex\\sessions\\2026\\11\\04\\rollout-2026-11-04T16-26-58-01a1a574-3435-70d2-a4ce-024fc2c9fd1e.jsonl",
+  "cwd": "C:\\dev\\workspace\\VibeLog",
+  "hook_event_name": "PostToolUse",
+  "model": "gpt-6.1-sol",
+  "permission_mode": "default",
+  "tool_name": "Bash",
+  "tool_input": {
+    "command": "$readmePath = (Resolve-Path -LiteralPath README.md).Path; $before = [System.IO.File]::ReadAllBytes($readmePath); $newline = if ([System.Text.Encoding]::UTF8.GetString($before).Contains(\"`r`n\")) { \"`r`n\" } else { \"`n\" }; $prefix = if ($before.Length -gt 0 -and $before[$before.Length - 1] -ne 10 -and $before[$before.Length - 1] -ne 13) { $newline } else { '' }; $addition = [System.Text.Encoding]::UTF8.GetBytes($prefix + 'codex hook test' + $newline); $stream = [System.IO.File]::Open($readmePath, [System.IO.FileMode]::Append); try { $stream.Write($addition, 0, $addition.Length) } finally { $stream.Dispose() }; $after = [System.IO.File]::ReadAllBytes($readmePath); if ($after.Length -ne $before.Length + $addition.Length) { throw 'Unexpected length' }; for ($i = 0; $i -lt $before.Length; $i++) { if ($before[$i] -ne $after[$i]) { throw 'Original content changed' } }; Write-Output 'Verified: original bytes preserved; requested line appended.'"
+  },
+  "tool_response": "Verified: original bytes preserved; requested line appended.\r\n",
+  "tool_use_id": "exec-00fd6622-e85b-45cc-b3dd-559ec3313f17"
+}

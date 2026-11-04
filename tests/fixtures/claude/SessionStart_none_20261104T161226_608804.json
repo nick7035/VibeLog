@@ -1,0 +1,9 @@
+{
+  "session_id": "284662ec-545d-411c-8675-b17070ae1cbf",
+  "transcript_path": "C:\\Users\\sdedu\\.claude\\projects\\C--dev-workspace-VibeLog\\284662ec-545d-411c-8675-b17070ae1cbf.jsonl",
+  "cwd": "C:\\dev\\workspace\\VibeLog",
+  "scratchpad_dir": "C:\\Users\\sdedu\\AppData\\Local\\Temp\\claude\\d513ab6c3eb0b1e4\\284662ec-545d-411c-8675-b17070ae1cbf\\scratchpad",
+  "hook_event_name": "SessionStart",
+  "source": "startup",
+  "model": "claude-opus-5-5"
+}

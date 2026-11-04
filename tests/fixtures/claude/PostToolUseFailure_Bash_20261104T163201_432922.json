@@ -1,0 +1,22 @@
+{
+  "session_id": "41e4ec18-30d2-47a2-aab7-38f890aba1ec",
+  "transcript_path": "C:\\Users\\sdedu\\.claude\\projects\\C--dev-workspace-VibeLog\\41e4ec18-30d2-47a2-aab7-38f890aba1ec.jsonl",
+  "cwd": "C:\\dev\\workspace\\VibeLog",
+  "scratchpad_dir": "C:\\Users\\sdedu\\AppData\\Local\\Temp\\claude\\d513ab6c3eb0b1e4\\41e4ec18-30d2-47a2-aab7-38f890aba1ec\\scratchpad",
+  "prompt_id": "d029b37e-8b6f-4ade-89ce-b57835918df0",
+  "permission_mode": "auto",
+  "effort": {
+    "level": "medium"
+  },
+  "hook_event_name": "PostToolUseFailure",
+  "tool_name": "Bash",
+  "tool_input": {
+    "command": "python - <<'EOF'\nimport json,glob,os\nfs=sorted(glob.glob(\"tests/fixtures/claude/*.json\"), key=os.path.getmtime)[-8:]\nfor f in fs:\n    d=json.load(open(f,encoding=\"utf-8\")); print(os.path.basename(f), d.get(\"session_id\",\"\")[:8], d.get(\"tool_name\"))\nEOF\nrm -f vibelog_p_bash.txt; VIBELOG_DISABLE=1 timeout 240 claude -p \"Bash 또는 PowerShell 도구로 'echo x > vibelog_p_bash.txt' 를 현재 폴더에서 실행하고 성공했는지 한 줄로 보고해. 실패하면 다시 시도하지 마.\" --output-format json --allowedTools \"Read,Grep,Glob\" </dev/null > \"$TEMP/claude_p3.json\"; PYTHONIOENCODING=utf-8 python -c \"\nimport json,os\nd=json.load(open(os.path.join(os.environ['TEMP'],'claude_p3.json'),encoding='utf-8'))\nprint(d.get('result')); print('denials:',[x.get('tool_name') for x in d['permission_denials']])\"; ls vibelog_p_bash.txt 2>&1",
+    "timeout": 260000,
+    "description": "Check new fixtures' sessions and Bash inside cwd"
+  },
+  "tool_use_id": "toolu_01KRc6vjf7dYbJ8Jp8Dh9Hc2",
+  "error": "Exit code 2\nUserPromptSubmit_none_20261104T163011_898026.json 41e4ec18 None\r\nPostToolUse_Bash_20261104T163015_024554.json 41e4ec18 Bash\r\nPostToolUse_Bash_20261104T163024_775392.json 41e4ec18 Bash\r\nPostToolUse_Bash_20261104T163032_018139.json 41e4ec18 Bash\r\nStop_none_20261104T163049_476461.json 41e4ec18 None\r\nUserPromptSubmit_none_20261104T163111_952053.json 41e4ec18 None\r\nPostToolUse_Bash_20261104T163125_353058.json 41e4ec18 Bash\r\nPostToolUse_Bash_20261104T163143_520795.json 41e4ec18 Bash\r\n실패했습니다. 작업 폴더에 파일을 만드는 셸 리디렉션은 승인이 필요해서 Bash 도구가 명령을 막았고, 지시하신 대로 다시 시도하지 않았습니다.\r\ndenials: ['Bash']\r\nls: cannot access 'vibelog_p_bash.txt': No such file or directory",
+  "is_interrupt": false,
+  "duration_ms": 7905
+}

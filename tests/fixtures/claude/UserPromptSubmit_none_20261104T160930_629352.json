@@ -1,0 +1,10 @@
+{
+  "session_id": "3eb89d5e-e3a6-42dd-bc53-d5063dc959f8",
+  "transcript_path": "C:\\Users\\sdedu\\.claude\\projects\\C--dev-workspace-VibeLog\\3eb89d5e-e3a6-42dd-bc53-d5063dc959f8.jsonl",
+  "cwd": "C:\\dev\\workspace\\VibeLog",
+  "scratchpad_dir": "C:\\Users\\sdedu\\AppData\\Local\\Temp\\claude\\d513ab6c3eb0b1e4\\3eb89d5e-e3a6-42dd-bc53-d5063dc959f8\\scratchpad",
+  "prompt_id": "59e12ce8-bf85-475f-8789-4af43aa4fec4",
+  "permission_mode": "auto",
+  "hook_event_name": "UserPromptSubmit",
+  "prompt": "PRD 5장에 반영할 내용 정리해줘 그리고 내가 해야할 작업 자세히 알려줘"
+}

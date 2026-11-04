@@ -1,0 +1,10 @@
+{
+  "session_id": "284662ec-545d-411c-8675-b17070ae1cbf",
+  "transcript_path": "C:\\Users\\sdedu\\.claude\\projects\\C--dev-workspace-VibeLog\\284662ec-545d-411c-8675-b17070ae1cbf.jsonl",
+  "cwd": "C:\\dev\\workspace\\VibeLog",
+  "scratchpad_dir": "C:\\Users\\sdedu\\AppData\\Local\\Temp\\claude\\d513ab6c3eb0b1e4\\284662ec-545d-411c-8675-b17070ae1cbf\\scratchpad",
+  "prompt_id": "444fdd42-5580-4f8a-a1c8-a43b10fb8c91",
+  "permission_mode": "auto",
+  "hook_event_name": "UserPromptSubmit",
+  "prompt": "안녕"
+}

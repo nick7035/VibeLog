@@ -1,0 +1,26 @@
+{
+  "session_id": "41e4ec18-30d2-47a2-aab7-38f890aba1ec",
+  "transcript_path": "C:\\Users\\sdedu\\.claude\\projects\\C--dev-workspace-VibeLog\\41e4ec18-30d2-47a2-aab7-38f890aba1ec.jsonl",
+  "cwd": "C:\\dev\\workspace\\VibeLog",
+  "scratchpad_dir": "C:\\Users\\sdedu\\AppData\\Local\\Temp\\claude\\d513ab6c3eb0b1e4\\41e4ec18-30d2-47a2-aab7-38f890aba1ec\\scratchpad",
+  "prompt_id": "14287627-911b-4323-885d-b8a6b8138f68",
+  "permission_mode": "auto",
+  "effort": {
+    "level": "medium"
+  },
+  "hook_event_name": "PostToolUse",
+  "tool_name": "Bash",
+  "tool_input": {
+    "command": "cd /c/dev/workspace/VibeLog; grep -n -i \"keyring\" docs/PRD.md | head",
+    "description": "Check PRD keyring naming"
+  },
+  "tool_response": {
+    "stdout": "274:- **토큰 보관:** Notion 토큰은 Windows 자격 증명 관리자(`keyring` 패키지)에 둡니다. Claude 인증은 Claude Code가 이미 관리하므로 VibeLog는 다루지 않습니다.\n360:**의존성은 최소한으로 둡니다:** typer, pydantic, httpx, keyring, python-ulid. `hook.py`는 시작 속도를 위해 표준 라이브러리만 import합니다.",
+    "stderr": "",
+    "interrupted": false,
+    "isImage": false,
+    "noOutputExpected": false
+  },
+  "tool_use_id": "toolu_01TSNkadjKZxpYyYVzHYqP2K",
+  "duration_ms": 186
+}

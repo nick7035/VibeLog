@@ -1,0 +1,9 @@
+{
+  "session_id": "f58110fd-97a7-4296-9f65-359b8ceb1f7e",
+  "transcript_path": "C:\\Users\\sdedu\\.claude\\projects\\C--dev-workspace-VibeLog\\f58110fd-97a7-4296-9f65-359b8ceb1f7e.jsonl",
+  "cwd": "C:\\dev\\workspace\\VibeLog",
+  "scratchpad_dir": "C:\\Users\\sdedu\\AppData\\Local\\Temp\\claude\\d513ab6c3eb0b1e4\\f58110fd-97a7-4296-9f65-359b8ceb1f7e\\scratchpad",
+  "prompt_id": "4065b6a9-53e9-4091-9028-bc3a603ba88c",
+  "hook_event_name": "SessionEnd",
+  "reason": "resume"
+}

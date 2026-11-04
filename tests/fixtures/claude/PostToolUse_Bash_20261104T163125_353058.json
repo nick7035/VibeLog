@@ -1,0 +1,27 @@
+{
+  "session_id": "41e4ec18-30d2-47a2-aab7-38f890aba1ec",
+  "transcript_path": "C:\\Users\\sdedu\\.claude\\projects\\C--dev-workspace-VibeLog\\41e4ec18-30d2-47a2-aab7-38f890aba1ec.jsonl",
+  "cwd": "C:\\dev\\workspace\\VibeLog",
+  "scratchpad_dir": "C:\\Users\\sdedu\\AppData\\Local\\Temp\\claude\\d513ab6c3eb0b1e4\\41e4ec18-30d2-47a2-aab7-38f890aba1ec\\scratchpad",
+  "prompt_id": "d029b37e-8b6f-4ade-89ce-b57835918df0",
+  "permission_mode": "auto",
+  "effort": {
+    "level": "medium"
+  },
+  "hook_event_name": "PostToolUse",
+  "tool_name": "Bash",
+  "tool_input": {
+    "command": "cd /c/dev/workspace/VibeLog && claude --version && VIBELOG_DISABLE=1 timeout 180 claude -p \"README.md 파일의 첫 줄만 그대로 출력해. 다른 말은 하지 마.\" --output-format json --allowedTools \"Read,Grep,Glob\" </dev/null > \"$TEMP/claude_p1.json\"; echo \"rc=$?\"; PYTHONIOENCODING=utf-8 python -c \"\nimport json,os\nd=json.load(open(os.path.join(os.environ['TEMP'],'claude_p1.json'),encoding='utf-8'))\nprint(sorted(d)); print({k:d.get(k) for k in ('type','subtype','is_error','result','num_turns','permission_denials','total_cost_usd')})\"",
+    "timeout": 200000,
+    "description": "Test claude -p JSON output with read-only tools"
+  },
+  "tool_response": {
+    "stdout": "2.1.318 (Claude Code)\nrc=0\n['api_error_status', 'credential_expires_at', 'duration_api_ms', 'duration_ms', 'fast_mode_disabled_reason', 'fast_mode_state', 'first_content_frame_ms', 'is_error', 'modelUsage', 'num_turns', 'permission_denials', 'queued_turn_count', 'result', 'result_index', 'safety_stops', 'session_id', 'stop_reason', 'subagent_stats', 'subtype', 'terminal_reason', 'time_to_request_ms', 'total_cost_usd', 'ttft_ms', 'ttft_stream_ms', 'type', 'usage', 'uuid']\r\n{'type': 'result', 'subtype': 'success', 'is_error': False, 'result': '# VibeLog', 'num_turns': 2, 'permission_denials': [], 'total_cost_usd': 0.126636}",
+    "stderr": "",
+    "interrupted": false,
+    "isImage": false,
+    "noOutputExpected": false
+  },
+  "tool_use_id": "toolu_01TUiuXPCSB8ZZJ4oZmLBPaP",
+  "duration_ms": 5903
+}

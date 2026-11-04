@@ -1,0 +1,21 @@
+{
+  "session_id": "3eb89d5e-e3a6-42dd-bc53-d5063dc959f8",
+  "transcript_path": "C:\\Users\\sdedu\\.claude\\projects\\C--dev-workspace-VibeLog\\3eb89d5e-e3a6-42dd-bc53-d5063dc959f8.jsonl",
+  "cwd": "C:\\dev\\workspace\\VibeLog",
+  "scratchpad_dir": "C:\\Users\\sdedu\\AppData\\Local\\Temp\\claude\\d513ab6c3eb0b1e4\\3eb89d5e-e3a6-42dd-bc53-d5063dc959f8\\scratchpad",
+  "prompt_id": "148326bd-d06c-4342-8983-764bd3d35a06",
+  "permission_mode": "auto",
+  "effort": {
+    "level": "medium"
+  },
+  "hook_event_name": "PostToolUseFailure",
+  "tool_name": "PowerShell",
+  "tool_input": {
+    "command": "python -c \"1/0\"",
+    "description": "Run Python division by zero"
+  },
+  "tool_use_id": "toolu_01H4fFuKmLnY2aTnLdDcSxMb",
+  "error": "Exit code 1\nTraceback (most recent call last):\r\n  File \"<string>\", line 1, in <module>\r\n    1/0\r\n    ~^~\r\nZeroDivisionError: division by zero",
+  "is_interrupt": false,
+  "duration_ms": 479
+}

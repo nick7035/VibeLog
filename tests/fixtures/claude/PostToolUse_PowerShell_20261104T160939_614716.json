@@ -1,0 +1,25 @@
+{
+  "session_id": "3eb89d5e-e3a6-42dd-bc53-d5063dc959f8",
+  "transcript_path": "C:\\Users\\sdedu\\.claude\\projects\\C--dev-workspace-VibeLog\\3eb89d5e-e3a6-42dd-bc53-d5063dc959f8.jsonl",
+  "cwd": "C:\\dev\\workspace\\VibeLog",
+  "scratchpad_dir": "C:\\Users\\sdedu\\AppData\\Local\\Temp\\claude\\d513ab6c3eb0b1e4\\3eb89d5e-e3a6-42dd-bc53-d5063dc959f8\\scratchpad",
+  "prompt_id": "59e12ce8-bf85-475f-8789-4af43aa4fec4",
+  "permission_mode": "auto",
+  "effort": {
+    "level": "medium"
+  },
+  "hook_event_name": "PostToolUse",
+  "tool_name": "PowerShell",
+  "tool_input": {
+    "command": "$d='tests\\fixtures\\claude'; foreach($p in 'SessionStart','UserPromptSubmit','PostToolUse_Edit','PostToolUse_PowerShell','PostToolUse_Bash','PostToolUse_Write','Stop','SessionEnd'){ $f=Get-ChildItem \"$d\\${p}_*.json\" | Select-Object -Last 1; $j=Get-Content $f.FullName -Raw -Encoding utf8 | ConvertFrom-Json; \"== $p : \" + (($j.PSObject.Properties.Name) -join ', '); if($j.tool_input){ '   tool_input: ' + (($j.tool_input.PSObject.Properties.Name) -join ', ') }; if($j.tool_response){ '   tool_response: ' + $(if($j.tool_response -is [string]){'(string)'}else{($j.tool_response.PSObject.Properties.Name) -join ', '}) } }; Get-ChildItem \"$d\\SessionStart_*.json\" | ForEach-Object { 'source=' + (Get-Content $_.FullName -Raw -Encoding utf8 | ConvertFrom-Json).source }; Get-ChildItem \"$d\\Stop_*.json\" | ForEach-Object { $j=Get-Content $_.FullName -Raw -Encoding utf8 | ConvertFrom-Json; \"$($_.Name) lam=\" + [bool]$j.last_assistant_message }; Get-ChildItem $d -Filter *.json | ForEach-Object { (Get-Content $_.FullName -Raw -Encoding utf8 | ConvertFrom-Json).session_id } | Group-Object | Select-Object Count, Name",
+    "description": "Summarize fixture field shapes per event"
+  },
+  "tool_response": {
+    "stdout": "== SessionStart : session_id, transcript_path, cwd, scratchpad_dir, prompt_id, hook_event_name, source, model, seconds_since_last_response, context_tokens, prompt_cache_likely_expired, estimated_cache_write_usd\r\n== UserPromptSubmit : session_id, transcript_path, cwd, scratchpad_dir, prompt_id, permission_mode, hook_event_name, prompt\r\n== PostToolUse_Edit : session_id, transcript_path, cwd, scratchpad_dir, prompt_id, permission_mode, effort, hook_event_name, tool_name, tool_input, tool_response, tool_use_id, duration_ms\r\n   tool_input: file_path, old_string, new_string, replace_all\r\n   tool_response: filePath, oldString, newString, originalFile, structuredPatch, userModified, replaceAll\r\n== PostToolUse_PowerShell : session_id, transcript_path, cwd, scratchpad_dir, prompt_id, permission_mode, effort, hook_event_name, tool_name, tool_input, tool_response, tool_use_id, duration_ms\r\n   tool_input: command, timeout, description\r\n   tool_response: stdout, stderr, interrupted, isImage\r\n== PostToolUse_Bash : session_id, transcript_path, cwd, scratchpad_dir, prompt_id, permission_mode, effort, hook_event_name, tool_name, tool_input, tool_response, tool_use_id, duration_ms\r\n   tool_input: command, description\r\n   tool_response: stdout, stderr, interrupted, isImage, noOutputExpected\r\n== PostToolUse_Write : session_id, transcript_path, cwd, scratchpad_dir, prompt_id, permission_mode, effort, hook_event_name, tool_name, tool_input, tool_response, tool_use_id, duration_ms\r\n   tool_input: file_path, content\r\n   tool_response: type, filePath, content, structuredPatch, originalFile, userModified\r\n== Stop : session_id, transcript_path, cwd, scratchpad_dir, prompt_id, permission_mode, effort, hook_event_name, stop_hook_active, last_assistant_message, background_tasks, session_crons\r\n== SessionEnd : session_id, transcript_path, cwd, scratchpad_dir, prompt_id, hook_event_name, reason\r\nsource=startup\r\nsource=startup\r\nsource=resume\r\nStop_none_20261104T155752_174941.json lam=True\r\nStop_none_20261104T155831_668276.json lam=True\r\nStop_none_20261104T155954_387361.json lam=True\r\nStop_none_20261104T160043_103564.json lam=True\r\nStop_none_20261104T160241_009140.json lam=True\r\nStop_none_20261104T160257_495929.json lam=True\r\nStop_none_20261104T160346_471437.json lam=True\r\nStop_none_20261104T160412_300739.json lam=True\r\nStop_none_20261104T160439_614271.json lam=True\r\nStop_none_20261104T160452_238065.json lam=True\r\nStop_none_20261104T160516_965963.json lam=True\r\nStop_none_20261104T160553_018514.json lam=True\r\nStop_none_20261104T160706_876202.json lam=True\r\nStop_none_20261104T160731_530200.json lam=True\r\nStop_none_20261104T160827_034144.json lam=True\r\nStop_none_20261104T160902_779049.json lam=True\r\n\r\nCount Name                                \r\n----- ----                                \r\n   40 3eb89d5e-e3a6-42dd-bc53-d5063dc959f8\r\n   21 afa7e60d-12d5-4761-9080-7d46a92fa2f3\r\n    2 f58110fd-97a7-4296-9f65-359b8ceb1f7e",
+    "stderr": "",
+    "interrupted": false,
+    "isImage": false
+  },
+  "tool_use_id": "toolu_01S27eHPi96fuCuuDEYnLzeh",
+  "duration_ms": 709
+}

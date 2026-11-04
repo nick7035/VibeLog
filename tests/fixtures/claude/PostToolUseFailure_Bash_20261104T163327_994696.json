@@ -1,0 +1,22 @@
+{
+  "session_id": "41e4ec18-30d2-47a2-aab7-38f890aba1ec",
+  "transcript_path": "C:\\Users\\sdedu\\.claude\\projects\\C--dev-workspace-VibeLog\\41e4ec18-30d2-47a2-aab7-38f890aba1ec.jsonl",
+  "cwd": "C:\\dev\\workspace\\VibeLog",
+  "scratchpad_dir": "C:\\Users\\sdedu\\AppData\\Local\\Temp\\claude\\d513ab6c3eb0b1e4\\41e4ec18-30d2-47a2-aab7-38f890aba1ec\\scratchpad",
+  "prompt_id": "14287627-911b-4323-885d-b8a6b8138f68",
+  "permission_mode": "auto",
+  "effort": {
+    "level": "medium"
+  },
+  "hook_event_name": "PostToolUseFailure",
+  "tool_name": "Bash",
+  "tool_input": {
+    "command": "cd \"$TEMP\" && cat > \"$TEMP/notion_m0_check.py\" <<'EOF'\nimport json, sys, keyring, httpx\ntok = keyring.get_password(\"vibelog\", \"notion_token\")\nif not tok:\n    sys.exit(\"keyring: vibelog/notion_token 없음\")\nH = {\"Authorization\": f\"Bearer {tok}\", \"Notion-Version\": \"2026-03-11\", \"Content-Type\": \"application/json\"}\nc = httpx.Client(base_url=\"https://api.notion.com/v1\", headers=H, timeout=20)\nr = c.get(\"/users/me\"); print(\"users/me\", r.status_code, r.json().get(\"type\"), r.json().get(\"name\"))\nr = c.post(\"/search\", json={\"query\": \"VibeLog M0\", \"page_size\": 10}); print(\"search\", r.status_code)\nres = r.json().get(\"results\", [])\nfor o in res:\n    t = o.get(\"title\") or []\n    title = \"\".join(x.get(\"plain_text\", \"\") for x in t) if isinstance(t, list) else \"\"\n    print(\" \", o[\"object\"], o[\"id\"], title or \"(page)\")\nds = [o for o in res if o[\"object\"] == \"data_source\"]\nfor d in ds:\n    q = c.post(f\"/data_sources/{d['id']}/query\", json={\"page_size\": 5}); print(\"query\", q.status_code)\n    for p in q.json().get(\"results\", []):\n        props = p[\"properties\"]\n        def txt(v):\n            k = v[\"type\"]; x = v.get(k)\n            if k in (\"title\", \"rich_text\"): return \"\".join(i[\"plain_text\"] for i in x)\n            if k in (\"select\", \"status\"): return x and x[\"name\"]\n            return k\n        print(\"   page\", p[\"id\"], {n: txt(v) for n, v in props.items()})\n    print(\"   schema:\", {n: v[\"type\"] for n, v in d.get(\"properties\", {}).items()})\nif not res:\n    print(r.text[:300])\nEOF\nPYTHONIOENCODING=utf-8 uv run --no-project -q --with httpx --with keyring python \"$TEMP/notion_m0_check.py\"",
+    "timeout": 180000,
+    "description": "Read-only Notion API check with keyring token"
+  },
+  "tool_use_id": "toolu_01Dg8DRFXngQ4gh9CFeSNrpi",
+  "error": "Exit code 1\nkeyring: vibelog/notion_token 없음",
+  "is_interrupt": false,
+  "duration_ms": 1009
+}

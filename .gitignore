@@ -1,0 +1,15 @@
+# Python / uv
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# 로컬 Claude Code 설정
+.claude/settings.local.json
+
+# 원자적 쓰기 중 남은 임시 파일
+*.tmp
+
+# 다른 프로젝트 설정(~/.claude/settings.json 출력)이 들어 있어 저장소에서 제외한 fixture
+tests/fixtures/claude/PostToolUse_Bash_20261104T161435_819160.json

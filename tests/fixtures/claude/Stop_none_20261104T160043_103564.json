@@ -1,0 +1,16 @@
+{
+  "session_id": "afa7e60d-12d5-4761-9080-7d46a92fa2f3",
+  "transcript_path": "C:\\Users\\sdedu\\.claude\\projects\\C--dev-workspace-VibeLog\\afa7e60d-12d5-4761-9080-7d46a92fa2f3.jsonl",
+  "cwd": "C:\\dev\\workspace\\VibeLog",
+  "scratchpad_dir": "C:\\Users\\sdedu\\AppData\\Local\\Temp\\claude\\d513ab6c3eb0b1e4\\afa7e60d-12d5-4761-9080-7d46a92fa2f3\\scratchpad",
+  "prompt_id": "ce989b79-0713-4f11-8768-d15f7561bb49",
+  "permission_mode": "auto",
+  "effort": {
+    "level": "medium"
+  },
+  "hook_event_name": "Stop",
+  "stop_hook_active": false,
+  "last_assistant_message": "확인했어요. 이제 `docs/` 안에 `PRD.md`와 `.docx`가 함께 있고, 루트도 정리됐습니다.\n\nCLAUDE.md에 따르면 두 문서가 충돌할 때 기준은 `PRD.md`입니다. 그러니 `.docx`는 참고용으로 두시면 됩니다. 이제 새 세션을 열어 시나리오를 돌려 주세요.",
+  "background_tasks": [],
+  "session_crons": []
+}

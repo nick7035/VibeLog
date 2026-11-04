@@ -1,0 +1,298 @@
+"""VibeLog Hook 진입점: stdin JSON → 등록 확인 → 마스킹 → 스풀 (PRD 5장).
+
+사용법: python hook.py [--provider claude|codex]   (기본 claude)
+
+규칙 (CLAUDE.md 절대 규칙):
+- 표준 라이브러리만 import한다. 패키지 내부 모듈도 import하지 않는다 (스크립트로 직접 실행됨).
+- 어떤 예외가 나도 exit 0, stdout 출력 없음. 오류는 spool/_errors.log에만 남긴다.
+- DB·네트워크·LLM 접근 없음. VIBELOG_DISABLE=1이면 즉시 종료.
+- 미등록·일시정지 프로젝트의 이벤트는 버린다.
+
+등록 정보는 DB 대신 `%LOCALAPPDATA%\\VibeLog\\projects.json`을 읽는다 (`vibelog add/pause`가 쓴다):
+    {"version": 1, "projects": [{"id": "<ULID>", "root_path": "C:\\\\...", "capture_enabled": true}]}
+
+스풀 기록 형식 (`spool/<provider>/<ULID>.json`):
+    {"v": 1, "id": "<ULID>", "provider": "claude", "project_id": "<ULID>",
+     "received_at": "<UTC ISO8601>", "payload": {<마스킹된 Hook 입력>}}
+
+Git 스냅샷(PRD 5장 규칙 4)은 M2에서 붙인다.
+"""
+
+import fnmatch
+import json
+import math
+import os
+import re
+import secrets
+import sys
+import time
+
+MAX_FIELD_CHARS = 1_000_000  # "1MB를 넘는 필드는 잘라낸다" (문자 수 기준)
+PROVIDERS = ("claude", "codex")
+REDACTED = "[REDACTED]"
+EXCLUDED = "[EXCLUDED]"
+
+# 식별·라우팅에 쓰는 필드는 마스킹하지 않는다 (ID가 바뀌면 중복 제거·턴 조립이 깨진다)
+STRUCTURAL_KEYS = frozenset({
+    "session_id", "transcript_path", "cwd", "prompt_id", "turn_id", "tool_use_id",
+    "hook_event_name", "tool_name", "scratchpad_dir", "permission_mode", "source", "reason", "model",
+})
+
+# 파일 경로가 들어 있는 tool_input 키
+PATH_KEYS = ("file_path", "notebook_path", "path")
+
+# PRD 10장 기본 제외 경로
+EXCLUDED_DIRS = frozenset({".git", "node_modules", ".venv", "venv", "dist", "build", ".next", "__pycache__"})
+EXCLUDED_NAMES = (".env*", "*.pem", "*.key", "*.pfx", "id_rsa*", "*.sqlite", "secrets.*")
+
+SECRET_PATTERNS = [
+    re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?(?:-----END [A-Z ]*PRIVATE KEY-----|\Z)", re.S),
+    re.compile(r"\bsk-ant-[A-Za-z0-9_\-]{20,}"),                              # Anthropic
+    re.compile(r"\bsk-(?:proj-|svcacct-|admin-)?[A-Za-z0-9_\-]{20,}"),         # OpenAI
+    re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b"),                              # AWS access key id
+    re.compile(r"\bAIza[0-9A-Za-z_\-]{35}\b"),                                 # GCP API key
+    re.compile(r"\bya29\.[0-9A-Za-z_\-]{20,}"),                                # GCP OAuth token
+    re.compile(r"\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{36,}\b"),               # GitHub
+    re.compile(r"\bgithub_pat_[A-Za-z0-9_]{22,}\b"),
+    re.compile(r"\b(?:secret|ntn)_[A-Za-z0-9]{40,}\b"),                        # Notion
+]
+# password=..., secret: ... 형태의 할당: 이름은 남기고 값만 가린다
+ASSIGNMENT = re.compile(
+    r"(?i)(\b[\w.\-]*(?:password|passwd|pwd|secret|api[_\-]?key|access[_\-]?token|auth[_\-]?token)"
+    r"[\"']?\s*[=:](?!=)\s*)(\"[^\"\n]+\"|'[^'\n]+'|[^\s,;&\"'`}\])]+)"
+)
+# 고엔트로피 후보: 구분자(_ - / .) 없는 32자 이상 덩어리. 경로·식별자·hex 해시는 걸리지 않게 한다
+HIGH_ENTROPY = re.compile(r"(?<![A-Za-z0-9+=])[A-Za-z0-9+=]{32,}(?![A-Za-z0-9+=])")
+ENTROPY_MIN = 4.3
+
+_CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
+
+
+# ---------- 경로 ----------
+
+def vibelog_home():
+    base = os.environ.get("LOCALAPPDATA")
+    if not base:
+        raise RuntimeError("LOCALAPPDATA가 없음")
+    return os.path.join(base, "VibeLog")
+
+
+def _norm(path):
+    return os.path.normcase(os.path.abspath(path))
+
+
+# ---------- ULID (python-ulid를 쓸 수 없어 직접 만든다) ----------
+
+def new_ulid():
+    value = (time.time_ns() // 1_000_000) << 80 | secrets.randbits(80)
+    out = []
+    for _ in range(26):
+        out.append(_CROCKFORD[value & 31])
+        value >>= 5
+    return "".join(reversed(out))
+
+
+# ---------- 등록 확인 ----------
+
+def find_project(home, cwd):
+    """cwd가 속한 등록 프로젝트를 돌려준다. 여러 개면 가장 깊은 루트."""
+    try:
+        with open(os.path.join(home, "projects.json"), encoding="utf-8") as f:
+            registry = json.load(f)
+    except FileNotFoundError:
+        return None
+    target = _norm(cwd)
+    best = None
+    for project in registry.get("projects", []):
+        root = _norm(project["root_path"])
+        if target == root or target.startswith(root.rstrip(os.sep) + os.sep):
+            if best is None or len(root) > len(_norm(best["root_path"])):
+                best = project
+    return best
+
+
+def remember_dropped(home, cwd):
+    """미등록 폴더에서 버린 이벤트를 폴더당 파일 하나로 기록한다 (`vibelog doctor`용, PRD 8장)."""
+    import hashlib
+
+    key = hashlib.sha1(_norm(cwd).encode("utf-8")).hexdigest()[:16]
+    record = {"cwd": cwd, "last_seen": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
+    atomic_write(os.path.join(home, "spool", "_dropped"), key + ".json", json.dumps(record, ensure_ascii=False))
+
+
+# ---------- 제외 경로 ----------
+
+def load_ignore(root):
+    patterns = []
+    try:
+        with open(os.path.join(root, ".vibelogignore"), encoding="utf-8") as f:
+            for line in f:
+                line = line.strip()
+                if line and not line.startswith("#"):
+                    patterns.append(line.replace("\\", "/"))
+    except OSError:
+        pass
+    return patterns
+
+
+def is_excluded(path, root, extra):
+    """PRD 10장 제외 경로. 프로젝트 안이면 루트 기준 상대 경로로, 밖이면 절대 경로로 판단한다."""
+    full = os.path.abspath(os.path.join(root, path))
+    try:
+        rel = os.path.relpath(full, root)
+        inside = not rel.startswith("..")
+    except ValueError:  # 다른 드라이브
+        inside = False
+    parts = (rel if inside else full).replace("\\", "/").split("/")
+    parts = [p for p in parts if p and p != "."]
+    if not parts:
+        return False
+    rel_posix = "/".join(parts)
+    name = parts[-1]
+    if any(p.lower() in EXCLUDED_DIRS for p in parts[:-1]) or name.lower() in EXCLUDED_DIRS:
+        return True
+    if any(fnmatch.fnmatch(name, pat) for pat in EXCLUDED_NAMES):
+        return True
+    for pat in extra:
+        if pat.endswith("/"):
+            if any(fnmatch.fnmatch(p, pat.rstrip("/")) for p in parts):
+                return True
+        elif "/" in pat.strip("/"):
+            if fnmatch.fnmatch(rel_posix, pat.strip("/")) or fnmatch.fnmatch(rel_posix, pat.strip("/") + "/*"):
+                return True
+        elif any(fnmatch.fnmatch(p, pat) for p in parts):
+            return True
+    return False
+
+
+def strip_excluded(payload, root):
+    """제외 경로 파일을 다룬 도구 이벤트는 경로만 남기고 입력·출력 내용을 지운다."""
+    tool_input = payload.get("tool_input")
+    if not isinstance(tool_input, dict):
+        return payload
+    paths = [tool_input[k] for k in PATH_KEYS if isinstance(tool_input.get(k), str)]
+    if not paths:
+        return payload
+    extra = load_ignore(root)
+    cwd = payload.get("cwd") or root
+    if any(is_excluded(os.path.join(cwd, p), root, extra) for p in paths):
+        payload["tool_input"] = {k: tool_input[k] for k in PATH_KEYS if k in tool_input}
+        payload["tool_input"]["_vibelog"] = "excluded"
+        if "tool_response" in payload:
+            payload["tool_response"] = EXCLUDED
+    return payload
+
+
+# ---------- 비밀정보 마스킹 ----------
+
+def _entropy(s):
+    n = len(s)
+    counts = {}
+    for c in s:
+        counts[c] = counts.get(c, 0) + 1
+    return -sum(v / n * math.log2(v / n) for v in counts.values())
+
+
+def _high_entropy(match):
+    s = match.group(0)
+    if (any(c.isdigit() for c in s) and any(c.islower() for c in s) and any(c.isupper() for c in s)
+            and _entropy(s) >= ENTROPY_MIN):
+        return REDACTED
+    return s
+
+
+def mask_text(text):
+    for pattern in SECRET_PATTERNS:
+        text = pattern.sub(REDACTED, text)
+    text = ASSIGNMENT.sub(lambda m: m.group(1) + REDACTED, text)
+    text = HIGH_ENTROPY.sub(_high_entropy, text)
+    if len(text) > MAX_FIELD_CHARS:
+        text = text[:MAX_FIELD_CHARS] + f"…[TRUNCATED {len(text) - MAX_FIELD_CHARS} chars]"
+    return text
+
+
+def mask(value, key=None):
+    if isinstance(value, dict):
+        return {k: (v if k in STRUCTURAL_KEYS else mask(v, k)) for k, v in value.items()}
+    if isinstance(value, list):
+        return [mask(v, key) for v in value]
+    if isinstance(value, str):
+        return mask_text(value)
+    return value
+
+
+# ---------- 스풀 ----------
+
+def atomic_write(directory, name, text):
+    os.makedirs(directory, exist_ok=True)
+    final = os.path.join(directory, name)
+    tmp = final + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write(text)
+    os.replace(tmp, final)
+
+
+def provider_from(argv):
+    if "--provider" in argv:
+        i = argv.index("--provider")
+        value = argv[i + 1] if i + 1 < len(argv) else ""
+        if value not in PROVIDERS:
+            raise ValueError(f"알 수 없는 provider: {value!r}")
+        return value
+    return "claude"
+
+
+def main(argv, raw):
+    provider = provider_from(argv)
+    home = vibelog_home()
+    payload = json.loads(raw.decode("utf-8"))
+    if not isinstance(payload, dict):
+        raise ValueError(f"Hook 입력이 객체가 아님: {type(payload).__name__}")
+    cwd = payload.get("cwd")
+    if not isinstance(cwd, str) or not cwd:
+        raise ValueError("Hook 입력에 cwd가 없음")
+
+    project = find_project(home, cwd)
+    if project is None:
+        remember_dropped(home, cwd)
+        return
+    if not project.get("capture_enabled", True):
+        return
+
+    payload = mask(strip_excluded(payload, project["root_path"]))
+    ulid = new_ulid()
+    record = {
+        "v": 1,
+        "id": ulid,
+        "provider": provider,
+        "project_id": project.get("id"),
+        "received_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "payload": payload,
+    }
+    atomic_write(os.path.join(home, "spool", provider), ulid + ".json", json.dumps(record, ensure_ascii=False))
+
+
+def log_error():
+    try:
+        import traceback
+
+        spool = os.path.join(vibelog_home(), "spool")
+        os.makedirs(spool, exist_ok=True)
+        with open(os.path.join(spool, "_errors.log"), "a", encoding="utf-8") as f:
+            f.write(time.strftime("%Y-%m-%dT%H:%M:%S") + " hook.py\n" + traceback.format_exc() + "\n")
+    except BaseException:
+        pass
+
+
+def run():
+    try:
+        if os.environ.get("VIBELOG_DISABLE") == "1":
+            return
+        main(sys.argv[1:], sys.stdin.buffer.read())
+    except BaseException:
+        log_error()
+
+
+if __name__ == "__main__":
+    run()
+    os._exit(0)

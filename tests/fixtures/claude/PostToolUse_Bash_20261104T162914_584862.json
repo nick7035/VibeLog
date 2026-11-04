@@ -1,0 +1,26 @@
+{
+  "session_id": "41e4ec18-30d2-47a2-aab7-38f890aba1ec",
+  "transcript_path": "C:\\Users\\sdedu\\.claude\\projects\\C--dev-workspace-VibeLog\\41e4ec18-30d2-47a2-aab7-38f890aba1ec.jsonl",
+  "cwd": "C:\\dev\\workspace\\VibeLog",
+  "scratchpad_dir": "C:\\Users\\sdedu\\AppData\\Local\\Temp\\claude\\d513ab6c3eb0b1e4\\41e4ec18-30d2-47a2-aab7-38f890aba1ec\\scratchpad",
+  "prompt_id": "9a1ebf1e-7aa6-4337-b64f-100ce7f7fa07",
+  "permission_mode": "auto",
+  "effort": {
+    "level": "medium"
+  },
+  "hook_event_name": "PostToolUse",
+  "tool_name": "Bash",
+  "tool_input": {
+    "command": "cd /c/dev/workspace/VibeLog && python - <<'EOF'\nfrom pathlib import Path\np=Path(\"README.md\"); b=p.read_bytes()\nfor tail in (b\"codex hook test\\r\\n\", b\"codex hook test\\n\"):\n    if b.endswith(tail):\n        p.write_bytes(b[:-len(tail)]); print(\"removed\", tail); break\nelse: print(\"not found\")\nEOF\ntail -c 80 README.md | od -c | tail -4",
+    "description": "Remove the test line Codex appended to README"
+  },
+  "tool_response": {
+    "stdout": "removed b'codex hook test\\n'\r\n0000040   /   s   e   t   t   i   n   g   s   .   l   o   c   a   l   .\n0000060   j   s   o   n       M   0     353 215 244 355 224 204       H\n0000100   o   o   k     353 223 261 353 241 235  \\n   `   `   `  \\n  \\n\n0000120",
+    "stderr": "",
+    "interrupted": false,
+    "isImage": false,
+    "noOutputExpected": false
+  },
+  "tool_use_id": "toolu_018i1NEhsraE1cypHSD16TA4",
+  "duration_ms": 293
+}

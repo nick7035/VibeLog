@@ -1,0 +1,25 @@
+{
+  "session_id": "3eb89d5e-e3a6-42dd-bc53-d5063dc959f8",
+  "transcript_path": "C:\\Users\\sdedu\\.claude\\projects\\C--dev-workspace-VibeLog\\3eb89d5e-e3a6-42dd-bc53-d5063dc959f8.jsonl",
+  "cwd": "C:\\dev\\workspace\\VibeLog",
+  "scratchpad_dir": "C:\\Users\\sdedu\\AppData\\Local\\Temp\\claude\\d513ab6c3eb0b1e4\\3eb89d5e-e3a6-42dd-bc53-d5063dc959f8\\scratchpad",
+  "prompt_id": "ae31c893-d78c-4b29-acc0-d7a407f8b4f7",
+  "permission_mode": "auto",
+  "effort": {
+    "level": "medium"
+  },
+  "hook_event_name": "PostToolUse",
+  "tool_name": "PowerShell",
+  "tool_input": {
+    "command": "Get-Content tests\\fixtures\\claude\\PostToolUseFailure_PowerShell_20261104T160729_430285.json -Encoding utf8; Get-ChildItem tests\\fixtures\\claude\\SessionEnd_*.json | ForEach-Object { $_.Name; (Get-Content $_.FullName -Raw -Encoding utf8 | ConvertFrom-Json).reason }; Get-ChildItem tests\\fixtures\\claude\\UserPromptSubmit_*.json | Select-Object -Last 4 | ForEach-Object { $_.Name + ' :: ' + (Get-Content $_.FullName -Raw -Encoding utf8 | ConvertFrom-Json).prompt.Substring(0,[Math]::Min(40,(Get-Content $_.FullName -Raw -Encoding utf8 | ConvertFrom-Json).prompt.Length)) }",
+    "description": "Show failure fixture, SessionEnd reasons, recent prompts"
+  },
+  "tool_response": {
+    "stdout": "{\r\n  \"session_id\": \"3eb89d5e-e3a6-42dd-bc53-d5063dc959f8\",\r\n  \"transcript_path\": \"C:\\\\Users\\\\sdedu\\\\.claude\\\\projects\\\\C--dev-workspace-VibeLog\\\\3eb89d5e-e3a6-42dd-bc53-d5063dc959f8.jsonl\",\r\n  \"cwd\": \"C:\\\\dev\\\\workspace\\\\VibeLog\",\r\n  \"scratchpad_dir\": \"C:\\\\Users\\\\sdedu\\\\AppData\\\\Local\\\\Temp\\\\claude\\\\d513ab6c3eb0b1e4\\\\3eb89d5e-e3a6-42dd-bc53-d5063dc959f8\\\\scratchpad\",\r\n  \"prompt_id\": \"148326bd-d06c-4342-8983-764bd3d35a06\",\r\n  \"permission_mode\": \"auto\",\r\n  \"effort\": {\r\n    \"level\": \"medium\"\r\n  },\r\n  \"hook_event_name\": \"PostToolUseFailure\",\r\n  \"tool_name\": \"PowerShell\",\r\n  \"tool_input\": {\r\n    \"command\": \"python -c \\\"1/0\\\"\",\r\n    \"description\": \"Run Python division by zero\"\r\n  },\r\n  \"tool_use_id\": \"toolu_01H4fFuKmLnY2aTnLdDcSxMb\",\r\n  \"error\": \"Exit code 1\\nTraceback (most recent call last):\\r\\n  File \\\"<string>\\\", line 1, in <module>\\r\\n    1/0\\r\\n    ~^~\\r\\nZeroDivisionError: division by zero\",\r\n  \"is_interrupt\": false,\r\n  \"duration_ms\": 479\r\n}\r\nSessionEnd_none_20261104T160123_464371.json\r\nother\r\nSessionEnd_none_20261104T160319_624327.json\r\nresume\r\nUserPromptSubmit_none_20261104T160544_139740.json :: Glob으로 scripts 폴더의 .py 파일을 찾고, Grep으로 그 \r\nUserPromptSubmit_none_20261104T160612_928977.json :: 했어 그 다음\r\nUserPromptSubmit_none_20261104T160725_471932.json :: python -c \"1/0\" 실행해줘\r\nUserPromptSubmit_none_20261104T160800_031459.json :: \n\n<pasted_content id=\"b217\">\n1. 실패 명령 다시",
+    "stderr": "",
+    "interrupted": false,
+    "isImage": false
+  },
+  "tool_use_id": "toolu_0152cdAftDKT5rNTHw6u4A18",
+  "duration_ms": 615
+}

@@ -1,0 +1,25 @@
+{
+  "session_id": "3eb89d5e-e3a6-42dd-bc53-d5063dc959f8",
+  "transcript_path": "C:\\Users\\sdedu\\.claude\\projects\\C--dev-workspace-VibeLog\\3eb89d5e-e3a6-42dd-bc53-d5063dc959f8.jsonl",
+  "cwd": "C:\\dev\\workspace\\VibeLog",
+  "scratchpad_dir": "C:\\Users\\sdedu\\AppData\\Local\\Temp\\claude\\d513ab6c3eb0b1e4\\3eb89d5e-e3a6-42dd-bc53-d5063dc959f8\\scratchpad",
+  "prompt_id": "59e12ce8-bf85-475f-8789-4af43aa4fec4",
+  "permission_mode": "auto",
+  "effort": {
+    "level": "medium"
+  },
+  "hook_event_name": "PostToolUse",
+  "tool_name": "PowerShell",
+  "tool_input": {
+    "command": "$d='tests\\fixtures\\claude'; Get-ChildItem $d -Filter *.json | Sort-Object Name | Where-Object { $_.Name -match '_20261104T160(6|7)' } | Sort-Object { $_.Name.Split('_')[-2] + $_.Name.Split('_')[-1] } | ForEach-Object { $j=Get-Content $_.FullName -Raw -Encoding utf8 | ConvertFrom-Json; \"{0,-55} {1}\" -f $_.Name, $j.prompt_id }; \"--- SessionStart/End prompt_id:\"; Get-ChildItem \"$d\\Session*.json\" | ForEach-Object { $j=Get-Content $_.FullName -Raw -Encoding utf8 | ConvertFrom-Json; \"{0,-50} {1}\" -f $_.Name, $j.prompt_id }",
+    "description": "Check prompt_id consistency within turns"
+  },
+  "tool_response": {
+    "stdout": "UserPromptSubmit_none_20261104T160612_928977.json       c48fcd78-9465-4044-a943-e77529935464\r\nPostToolUse_Bash_20261104T160619_089389.json            c48fcd78-9465-4044-a943-e77529935464\r\nPostToolUse_Bash_20261104T160628_953761.json            c48fcd78-9465-4044-a943-e77529935464\r\nPostToolUse_Edit_20261104T160645_553355.json            c48fcd78-9465-4044-a943-e77529935464\r\nStop_none_20261104T160706_876202.json                   c48fcd78-9465-4044-a943-e77529935464\r\nUserPromptSubmit_none_20261104T160725_471932.json       148326bd-d06c-4342-8983-764bd3d35a06\r\nPostToolUseFailure_PowerShell_20261104T160729_430285.json 148326bd-d06c-4342-8983-764bd3d35a06\r\nStop_none_20261104T160731_530200.json                   148326bd-d06c-4342-8983-764bd3d35a06\r\n--- SessionStart/End prompt_id:\r\nSessionEnd_none_20261104T160123_464371.json        ce989b79-0713-4f11-8768-d15f7561bb49\r\nSessionEnd_none_20261104T160319_624327.json        4065b6a9-53e9-4091-9028-bc3a603ba88c\r\nSessionStart_none_20261104T160129_902546.json      \r\nSessionStart_none_20261104T160316_809921.json      \r\nSessionStart_none_20261104T160320_002120.json      4065b6a9-53e9-4091-9028-bc3a603ba88c",
+    "stderr": "",
+    "interrupted": false,
+    "isImage": false
+  },
+  "tool_use_id": "toolu_01K63nfCvqTkZ3qVizqy1LRW",
+  "duration_ms": 616
+}

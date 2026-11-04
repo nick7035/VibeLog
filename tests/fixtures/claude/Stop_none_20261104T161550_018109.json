@@ -1,0 +1,16 @@
+{
+  "session_id": "41e4ec18-30d2-47a2-aab7-38f890aba1ec",
+  "transcript_path": "C:\\Users\\sdedu\\.claude\\projects\\C--dev-workspace-VibeLog\\41e4ec18-30d2-47a2-aab7-38f890aba1ec.jsonl",
+  "cwd": "C:\\dev\\workspace\\VibeLog",
+  "scratchpad_dir": "C:\\Users\\sdedu\\AppData\\Local\\Temp\\claude\\d513ab6c3eb0b1e4\\41e4ec18-30d2-47a2-aab7-38f890aba1ec\\scratchpad",
+  "prompt_id": "d6e5437a-e672-4bfe-adb2-687d09f1dd89",
+  "permission_mode": "auto",
+  "effort": {
+    "level": "medium"
+  },
+  "hook_event_name": "Stop",
+  "stop_hook_active": false,
+  "last_assistant_message": "**1. Review hooks**를 고르세요. 목록을 보고 신뢰하는 방식입니다.\n\n목록에는 방금 등록한 4개(SessionStart, UserPromptSubmit, PostToolUse, Stop)만 있어야 하고, 명령은 모두 아래 형태여야 합니다.\n\n```\n\"C:/Users/sdedu/AppData/Local/Programs/Python/Python313/python.exe\" \"C:/dev/workspace/VibeLog/scripts/dump_hook.py\" --provider codex\n```\n\n맞으면 신뢰하고 진행하세요. 이 4개 말고 다른 hook(예: 플러그인 hook)이 보이면 신뢰하지 말고 무엇이 보이는지 알려주세요.\n\n3번은 고르지 마세요. hook이 실행되지 않아 샘플이 생기지 않습니다.",
+  "background_tasks": [],
+  "session_crons": []
+}

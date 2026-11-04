@@ -1,0 +1,26 @@
+{
+  "session_id": "41e4ec18-30d2-47a2-aab7-38f890aba1ec",
+  "transcript_path": "C:\\Users\\sdedu\\.claude\\projects\\C--dev-workspace-VibeLog\\41e4ec18-30d2-47a2-aab7-38f890aba1ec.jsonl",
+  "cwd": "C:\\dev\\workspace\\VibeLog",
+  "scratchpad_dir": "C:\\Users\\sdedu\\AppData\\Local\\Temp\\claude\\d513ab6c3eb0b1e4\\41e4ec18-30d2-47a2-aab7-38f890aba1ec\\scratchpad",
+  "prompt_id": "d029b37e-8b6f-4ade-89ce-b57835918df0",
+  "permission_mode": "auto",
+  "effort": {
+    "level": "medium"
+  },
+  "hook_event_name": "PostToolUse",
+  "tool_name": "Bash",
+  "tool_input": {
+    "command": "claude --help 2>&1 | grep -E -- \"--tools|--disallowedTools|--allowedTools|--permission-mode\" | cut -c1-200",
+    "description": "Check claude CLI tool restriction flags"
+  },
+  "tool_response": {
+    "stdout": "  --allowedTools, --allowed-tools <tools...>\n  --disallowedTools, --disallowed-tools <tools...>\n  --permission-mode <mode>              Permission mode to use for the session\n                                        tools) and WebFetch unless --tools names\n  --tools <tools...>                    Specify the list of available tools from",
+    "stderr": "",
+    "interrupted": false,
+    "isImage": false,
+    "noOutputExpected": false
+  },
+  "tool_use_id": "toolu_011ytnGQm7CRLgmYVC6AidoD",
+  "duration_ms": 368
+}

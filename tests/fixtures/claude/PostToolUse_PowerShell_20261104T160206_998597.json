@@ -1,0 +1,25 @@
+{
+  "session_id": "3eb89d5e-e3a6-42dd-bc53-d5063dc959f8",
+  "transcript_path": "C:\\Users\\sdedu\\.claude\\projects\\C--dev-workspace-VibeLog\\3eb89d5e-e3a6-42dd-bc53-d5063dc959f8.jsonl",
+  "cwd": "C:\\dev\\workspace\\VibeLog",
+  "scratchpad_dir": "C:\\Users\\sdedu\\AppData\\Local\\Temp\\claude\\d513ab6c3eb0b1e4\\3eb89d5e-e3a6-42dd-bc53-d5063dc959f8\\scratchpad",
+  "prompt_id": "882824da-a03c-4387-9843-d8587d2432d3",
+  "permission_mode": "auto",
+  "effort": {
+    "level": "medium"
+  },
+  "hook_event_name": "PostToolUse",
+  "tool_name": "PowerShell",
+  "tool_input": {
+    "command": "Get-ChildItem -Recurse -Force -Exclude .venv | Where-Object { $_.FullName -notmatch '\\\\(\\.venv|\\.git|__pycache__)\\\\' } | Select-Object FullName, Length",
+    "description": "List project files"
+  },
+  "tool_response": {
+    "stdout": "FullName                                                                                         Length\r\n--------                                                                                         ------\r\nC:\\dev\\workspace\\VibeLog\\.claude                                                                       \r\nC:\\dev\\workspace\\VibeLog\\.claude\\settings.local.json                                             1307  \r\nC:\\dev\\workspace\\VibeLog\\docs                                                                          \r\nC:\\dev\\workspace\\VibeLog\\docs\\PRD.md                                                             31633 \r\nC:\\dev\\workspace\\VibeLog\\docs\\VibeLog PRD v1.1 (1인 개발판).docx                                     159441\r\nC:\\dev\\workspace\\VibeLog\\scripts                                                                       \r\nC:\\dev\\workspace\\VibeLog\\scripts\\dump_hook.py                                                    2063  \r\nC:\\dev\\workspace\\VibeLog\\tests                                                                         \r\nC:\\dev\\workspace\\VibeLog\\tests\\fixtures                                                                \r\nC:\\dev\\workspace\\VibeLog\\tests\\fixtures\\claude                                                         \r\nC:\\dev\\workspace\\VibeLog\\tests\\fixtures\\claude\\PostToolUse_Bash_20261104T155726_162358.json      1822  \r\nC:\\dev\\workspace\\VibeLog\\tests\\fixtures\\claude\\PostToolUse_Bash_20261104T155827_976661.json      934   \r\nC:\\dev\\workspace\\VibeLog\\tests\\fixtures\\claude\\PostToolUse_Bash_20261104T160040_302805.json      992   \r\nC:\\dev\\workspace\\VibeLog\\tests\\fixtures\\claude\\PostToolUse_Edit_20261104T155828_130679.json      6007  \r\nC:\\dev\\workspace\\VibeLog\\tests\\fixtures\\claude\\SessionEnd_none_20261104T160123_464371.json       487   \r\nC:\\dev\\workspace\\VibeLog\\tests\\fixtures\\claude\\SessionStart_none_20261104T160129_902546.json     466   \r\nC:\\dev\\workspace\\VibeLog\\tests\\fixtures\\claude\\Stop_none_20261104T155752_174941.json             6420  \r\nC:\\dev\\workspace\\VibeLog\\tests\\fixtures\\claude\\Stop_none_20261104T155831_668276.json             1087  \r\nC:\\dev\\workspace\\VibeLog\\tests\\fixtures\\claude\\Stop_none_20261104T155954_387361.json             1166  \r\nC:\\dev\\workspace\\VibeLog\\tests\\fixtures\\claude\\Stop_none_20261104T160043_103564.json             956   \r\nC:\\dev\\workspace\\VibeLog\\tests\\fixtures\\claude\\UserPromptSubmit_none_20261104T155824_325090.json 615   \r\nC:\\dev\\workspace\\VibeLog\\tests\\fixtures\\claude\\UserPromptSubmit_none_20261104T155947_289476.json 558   \r\nC:\\dev\\workspace\\VibeLog\\tests\\fixtures\\claude\\UserPromptSubmit_none_20261104T160037_122189.json 539   \r\nC:\\dev\\workspace\\VibeLog\\tests\\fixtures\\claude\\UserPromptSubmit_none_20261104T160158_216226.json 540   \r\nC:\\dev\\workspace\\VibeLog\\CLAUDE.md                                                               4101",
+    "stderr": "",
+    "interrupted": false,
+    "isImage": false
+  },
+  "tool_use_id": "toolu_01XHwfVpBBSB14Z7yLdKge5c",
+  "duration_ms": 600
+}
