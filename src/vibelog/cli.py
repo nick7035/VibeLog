@@ -128,6 +128,33 @@ def resume(project: Optional[str] = typer.Argument(None, help="경로 또는 이
     _set_capture(project, enabled=True)
 
 
+# ---------- note ----------
+
+@app.command()
+def note(
+    session: Optional[str] = typer.Option(None, "--session", help="세션 id (앞부분만 써도 됨)"),
+    commit: Optional[str] = typer.Option(None, "--commit", help="커밋 sha. 현재 폴더의 프로젝트에서 찾는다"),
+    since: Optional[str] = typer.Option(None, "--since", help="최근 기간 (예: 30m, 2h, 1d)"),
+) -> None:
+    """작업 단위 학습 노트를 만든다 (claude -p). 기본: 오늘 끝난 세션 중 노트가 없는 것."""
+    from vibelog import note as note_mod
+
+    if sum(x is not None for x in (session, commit, since)) > 1:
+        _fail("--session, --commit, --since 중 하나만 지정하세요.")
+    try:
+        report = note_mod.run(session=session, commit=commit, since=since, progress=typer.echo)
+    except note_mod.ScopeError as e:
+        _fail(str(e))
+    for label in report.skipped:
+        typer.echo(f"건너뜀: {label}")
+    for label, path in report.created:
+        typer.echo(f"노트 생성: {label} → {path}")
+    for label, error in report.failed:
+        typer.echo(f"[!!] 생성 실패, 다음 `vibelog note`에서 다시 시도: {label}: {error}")
+    if not (report.created or report.failed):
+        typer.echo("만들 노트가 없습니다.")
+
+
 # ---------- install-hooks ----------
 
 HOOK_EVENTS = ("SessionStart", "UserPromptSubmit", "PostToolUse", "PostToolUseFailure", "Stop", "SessionEnd")

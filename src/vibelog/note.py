@@ -1,0 +1,725 @@
+"""노트 생성: 자료 모으기 → claude -p → 검사 → DB·로컬 Markdown (PRD 7장).
+
+`vibelog note` 흐름:
+1. 스풀을 먼저 비운다 (ingest.run_once).
+2. 대기(pending) 노트를 다시 시도한다 (지난번 claude -p 실패·한도).
+3. 범위를 정한다: 기본(오늘 끝난 세션 중 노트 없는 것), --session, --commit, --since.
+   기본 모드는 변경 파일 0개이고 턴 3개 미만인 세션(질문만 한 세션)을 건너뛴다.
+4. 범위마다 notes 행을 먼저 만들고(pending) → tmp/note-<id>/context.md·prompt.md → claude -p (실패하면 1회 재시도)
+   → Pydantic 검사 → 근거 검사 → notes(draft)·note_evidence·notes/<id>.md.
+
+근거 규칙 (CLAUDE.md "노트 생성"):
+- 자료 항목마다 근거 ID를 붙인다. E<n> = events 행, F<n> = file_changes 행.
+- evidence_refs가 없거나 자료에 없는 ID를 하나라도 가리키는 주장은 inferred(= "추론")로 표시하고, 없는 ID는 지운다.
+- verification은 모델의 답이 아니라 테스트 로그로 정한다: 로그가 없으면 "미실행", 있으면 마지막 테스트 실행 결과.
+
+외부 전송은 claude -p 한 곳뿐이고, `VIBELOG_DISABLE=1` 환경에서 읽기 전용 도구(Read, Grep, Glob)만 켜서 프로젝트 루트에서 실행한다.
+보내기 전에 제외 경로를 빼고 비밀정보를 한 번 더 마스킹한다 (PRD 10장).
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import re
+import shutil
+import sqlite3
+import subprocess
+from dataclasses import dataclass, field
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
+
+from pydantic import ValidationError
+
+from vibelog import db
+from vibelog import hook as redact  # 제외 경로·마스킹 규칙은 Hook과 같은 것을 쓴다
+from vibelog.schema import Claim, Note, prompt_schema
+
+PROMPT_TEMPLATE = Path(__file__).resolve().parents[2] / "prompts" / "note.md"
+READONLY_TOOLS = "Read,Grep,Glob"
+CLAUDE_TIMEOUT_S = 900
+
+MIN_TURNS = 3              # 기본 모드: 변경 파일 0개이고 턴이 이보다 적으면 건너뜀
+DIFF_BUDGET = 60_000       # 바이트. 넘으면 파일별 stat + 핵심 파일 TOP_FILES개만 전문
+TOP_FILES = 5
+MAX_PATCH = 20_000         # 전문을 넣는 파일 하나의 최대 글자 수
+MAX_OUTPUT = 1_500         # 일반 명령 출력
+MAX_TEST_OUTPUT = 4_000    # 테스트 명령 출력 (끝부분 요약이 중요)
+MAX_ANSWER = 3_000         # AI 답변
+MAX_QUESTION = 4_000
+MAX_BEFORE = 400           # 질문 바로 앞 Claude 메시지의 끝부분
+
+COMMAND_TOOLS = ("Bash", "PowerShell")
+TEST_COMMAND = re.compile(
+    r"(?i)\b(?:pytest|py\.test|unittest|tox|nox|vitest|jest|(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?test"
+    r"|go\s+test|cargo\s+test|dotnet\s+test|mvnw?\b[^\n]*\btest|gradlew?\b[^\n]*\btest)\b")
+# 종료 코드 0이어도(파이프로 tail 등) 출력에 실패 요약이 있으면 실패로 본다
+TEST_FAILED = re.compile(r"(?i)\b[1-9]\d*\s+(?:failed|errors?)\b")
+_PATH_TOKEN = re.compile(r"[^\s'\"`;|&<>()=]+")
+
+ATTRIBUTION = {"observed": "AI가 수정", "correlated": "이 작업 중 변경", "uncertain": "관련 추정", "user": "사용자 수정"}
+
+
+class ScopeError(ValueError):
+    """범위를 정할 수 없음 (세션·커밋을 못 찾음 등). 사용자에게 그대로 보여준다."""
+
+
+class ClaudeError(RuntimeError):
+    """claude -p를 쓸 수 없음 (실행 실패, 오류 응답, 사용량 한도)."""
+
+
+class NoteFailed(RuntimeError):
+    pass
+
+
+# ---------- 범위 ----------
+
+@dataclass
+class Plan:
+    project_id: str
+    scope: dict
+
+
+@dataclass
+class Report:
+    created: list[tuple[str, Path]] = field(default_factory=list)
+    failed: list[tuple[str, str]] = field(default_factory=list)
+    skipped: list[str] = field(default_factory=list)
+
+
+def _local_date(ts: str) -> date:
+    return datetime.fromisoformat(ts.replace("Z", "+00:00")).astimezone().date()
+
+
+def _epoch(ts: str) -> float:
+    return datetime.fromisoformat(ts.replace("Z", "+00:00")).timestamp()
+
+
+def _in(ids: list[str]) -> str:
+    return ",".join("?" * len(ids))
+
+
+def _session_turns(conn, session_id: str) -> list[str]:
+    return [r["id"] for r in conn.execute("SELECT id FROM turns WHERE session_id = ? ORDER BY ordinal", (session_id,))]
+
+
+def _ai_change_count(conn, turn_ids: list[str]) -> int:
+    if not turn_ids:
+        return 0
+    return conn.execute(f"SELECT COUNT(*) FROM file_changes WHERE attribution != 'user' AND turn_id IN ({_in(turn_ids)})",
+                        turn_ids).fetchone()[0]
+
+
+def _note_for(conn, kind: str, key: str, value: str) -> sqlite3.Row | None:
+    return conn.execute(
+        "SELECT * FROM notes WHERE json_extract(scope_json, '$.kind') = ? AND json_extract(scope_json, ?) = ?"
+        " ORDER BY created_at LIMIT 1", (kind, f"$.{key}", value)).fetchone()
+
+
+def plan_default(conn, today: date | None = None) -> tuple[list[Plan], list[str]]:
+    """오늘 끝난 세션 중 노트가 없는 것. (계획, 건너뛴 세션 설명)"""
+    today = today or date.today()
+    plans, skipped = [], []
+    for s in conn.execute("SELECT * FROM sessions WHERE status = 'ended' AND ended_at IS NOT NULL ORDER BY started_at"):
+        if _local_date(s["ended_at"]) != today or _note_for(conn, "session", "session_id", s["id"]):
+            continue
+        turns = _session_turns(conn, s["id"])
+        changes = _ai_change_count(conn, turns)
+        if changes == 0 and len(turns) < MIN_TURNS:
+            skipped.append(f"세션 {s['external_session_id'][:8]} (턴 {len(turns)}개, 변경 파일 0개)")
+            continue
+        plans.append(Plan(s["project_id"], {"kind": "session", "session_id": s["id"], "turn_ids": turns}))
+    return plans, skipped
+
+
+def plan_session(conn, ident: str) -> Plan:
+    rows = conn.execute("SELECT * FROM sessions WHERE id = ? OR external_session_id LIKE ? ORDER BY started_at",
+                        (ident, ident.replace("%", "") + "%")).fetchall()
+    if not rows:
+        raise ScopeError(f"세션을 찾을 수 없습니다: {ident}")
+    if len(rows) > 1:
+        raise ScopeError(f"'{ident}'로 시작하는 세션이 여러 개입니다: "
+                         + ", ".join(r["external_session_id"][:12] for r in rows))
+    s = rows[0]
+    turns = _session_turns(conn, s["id"])
+    if not turns:
+        raise ScopeError(f"세션 {s['external_session_id'][:8]}에 턴이 없습니다.")
+    return Plan(s["project_id"], {"kind": "session", "session_id": s["id"], "turn_ids": turns})
+
+
+def _git_out(root: str, *args: str) -> str:
+    out = subprocess.run(["git", "-C", root, *args], shell=False, capture_output=True, timeout=30)
+    if out.returncode != 0:
+        raise ScopeError(f"git {args[0]} 실패: {out.stderr.decode('utf-8', 'replace').strip()}")
+    return out.stdout.decode("utf-8", "replace").strip()
+
+
+def project_at(conn, cwd: Path) -> sqlite3.Row:
+    """cwd가 속한 등록 프로젝트 (여러 개면 가장 깊은 루트)."""
+    target = os.path.normcase(str(cwd.resolve()))
+    best = None
+    for p in conn.execute("SELECT * FROM projects"):
+        root = os.path.normcase(str(Path(p["root_path"]).resolve()))
+        if target == root or target.startswith(root.rstrip(os.sep) + os.sep):
+            if best is None or len(root) > len(os.path.normcase(best["root_path"])):
+                best = p
+    if best is None:
+        raise ScopeError(f"현재 폴더가 등록된 프로젝트가 아닙니다: {cwd} (프로젝트 폴더에서 실행하세요)")
+    return best
+
+
+def plan_commit(conn, sha: str, cwd: Path) -> Plan:
+    """그 커밋에 들어간 파일을 바꾼 턴들 (커밋 시각 전에 시작한 턴만)."""
+    project = project_at(conn, cwd)
+    root = project["root_path"]
+    try:
+        full = _git_out(root, "rev-parse", "--verify", "--quiet", f"{sha}^{{commit}}")
+    except ScopeError:
+        raise ScopeError(f"{project['name']}에서 커밋을 찾을 수 없습니다: {sha}") from None
+    files = [f for f in _git_out(root, "show", "--name-only", "--no-renames", "--format=", full).splitlines() if f]
+    committed = float(_git_out(root, "show", "-s", "--format=%ct", full))
+    if not files:
+        raise ScopeError(f"커밋 {full[:10]}에 바뀐 파일이 없습니다.")
+    rows = conn.execute(
+        f"SELECT t.id, MIN(e.received_at) AS started FROM turns t JOIN sessions s ON s.id = t.session_id"
+        f" JOIN file_changes fc ON fc.turn_id = t.id LEFT JOIN events e ON e.turn_id = t.id"
+        f" WHERE s.project_id = ? AND fc.attribution != 'user' AND fc.path IN ({_in(files)})"
+        f" GROUP BY t.id ORDER BY s.started_at, t.ordinal", (project["id"], *files)).fetchall()
+    turns = [r["id"] for r in rows if r["started"] and _epoch(r["started"]) <= committed + 1]
+    if not turns:
+        raise ScopeError(f"커밋 {full[:10]}의 파일을 바꾼 턴이 없습니다.")
+    return Plan(project["id"], {"kind": "commit", "sha": full, "turn_ids": turns})
+
+
+def plan_since(conn, spec: str, now: datetime | None = None) -> list[Plan]:
+    m = re.fullmatch(r"\s*(\d+)\s*([mhd])\s*", spec)
+    if not m:
+        raise ScopeError(f"--since 형식이 아닙니다: {spec} (예: 30m, 2h, 1d)")
+    unit = {"m": "minutes", "h": "hours", "d": "days"}[m.group(2)]
+    delta = timedelta(**{unit: int(m.group(1))})
+    cutoff = ((now or datetime.now(timezone.utc)) - delta).strftime("%Y-%m-%dT%H:%M:%SZ")
+    rows = conn.execute(
+        "SELECT t.id, s.project_id FROM turns t JOIN sessions s ON s.id = t.session_id"
+        " WHERE EXISTS (SELECT 1 FROM events e WHERE e.turn_id = t.id AND e.received_at >= ?)"
+        " ORDER BY s.started_at, t.ordinal", (cutoff,)).fetchall()
+    by_project: dict[str, list[str]] = {}
+    for r in rows:
+        by_project.setdefault(r["project_id"], []).append(r["id"])
+    if not by_project:
+        raise ScopeError(f"최근 {spec} 안에 턴이 없습니다.")
+    return [Plan(pid, {"kind": "since", "since": spec, "from": cutoff, "turn_ids": turns})
+            for pid, turns in by_project.items()]
+
+
+def _open_note(conn, plan: Plan) -> str:
+    """범위에 해당하는 notes 행 id. 같은 세션·커밋의 노트가 있으면 그것을 다시 만든다."""
+    kind = plan.scope["kind"]
+    key = {"session": "session_id", "commit": "sha"}.get(kind)
+    existing = _note_for(conn, kind, key, plan.scope[key]) if key else None
+    scope_json = json.dumps(plan.scope, ensure_ascii=False)
+    if existing:
+        conn.execute("UPDATE notes SET scope_json = ?, updated_at = ? WHERE id = ?", (scope_json, db.now(), existing["id"]))
+        return existing["id"]
+    note_id = db.new_id()
+    conn.execute("INSERT INTO notes (id, project_id, scope_json, status, created_at, updated_at)"
+                 " VALUES (?, ?, ?, 'pending', ?, ?)", (note_id, plan.project_id, scope_json, db.now(), db.now()))
+    return note_id
+
+
+# ---------- 자료 모으기 ----------
+
+@dataclass
+class Ref:
+    type: str                 # event | file_change
+    id: str
+    desc: str
+    test: bool | None = None  # 테스트 명령이면 통과 여부
+
+
+@dataclass
+class Material:
+    context: str
+    refs: dict[str, Ref]
+    # (근거 ID, 턴 번호, 질문, 직전 Claude 메시지 (근거 ID, 끝부분) | None)
+    questions: list[tuple[str, int, str, tuple[str, str] | None]]
+    tests: list[str]                        # 테스트 실행 근거 ID (시간순)
+    scope_text: str
+    limited: bool                           # 스냅샷 없는 턴이 있음 → 코드 근거 제한
+
+
+def _clip(text: str | None, limit: int) -> str:
+    text = text or ""
+    if len(text) <= limit:
+        return text
+    head = limit // 3
+    return f"{text[:head]}\n…[{len(text) - limit}자 생략]…\n{text[-(limit - head):]}"
+
+
+def _fence(text: str, lang: str = "") -> str:
+    longest = max((len(m) for m in re.findall(r"`{3,}", text)), default=2)
+    mark = "`" * max(3, longest + 1)
+    return f"{mark}{lang}\n{text.rstrip()}\n{mark}"
+
+
+def _quote(text: str) -> str:
+    return "\n".join("> " + line for line in (text.strip() or "(비어 있음)").splitlines())
+
+
+def _tail(text: str, limit: int = MAX_BEFORE) -> str:
+    """Claude 메시지의 끝 문단들. 사용자의 다음 질문은 보통 마지막 제안·질문에 대한 답이다."""
+    paragraphs = [p.strip() for p in re.split(r"\n\s*\n", text) if p.strip()]
+    picked: list[str] = []
+    while paragraphs and (not picked or len(" ".join(picked)) < 120):
+        picked.insert(0, paragraphs.pop())
+    tail = "\n\n".join(picked)
+    if len(tail) > limit:
+        return "…" + tail[-limit:]
+    return ("…" + tail) if paragraphs else tail
+
+
+def _stat(patch: str | None) -> tuple[int, int]:
+    added = removed = 0
+    for line in (patch or "").splitlines():
+        if line.startswith("+") and not line.startswith("+++"):
+            added += 1
+        elif line.startswith("-") and not line.startswith("---"):
+            removed += 1
+    return added, removed
+
+
+def _mentions_excluded(command: str, root: str, extra: list[str]) -> bool:
+    """명령에 제외 경로(.env, 키 파일 등)로 보이는 인자가 있으면 True. 그 명령의 출력은 자료에 넣지 않는다."""
+    for token in _PATH_TOKEN.findall(command):
+        if any(c in token for c in "./\\") and redact.is_excluded(token, root, extra):
+            return True
+    return False
+
+
+def scope_text(conn, scope: dict) -> str:
+    if scope["kind"] == "session":
+        row = conn.execute("SELECT external_session_id FROM sessions WHERE id = ?", (scope["session_id"],)).fetchone()
+        return f"세션 {row['external_session_id'][:8]}" if row else "세션"
+    if scope["kind"] == "commit":
+        return f"커밋 {scope['sha'][:10]}"
+    return f"최근 {scope['since']}"
+
+
+def gather(conn, project: sqlite3.Row, scope: dict) -> Material:
+    root = project["root_path"]
+    extra = redact.load_ignore(root)
+    turn_ids = scope["turn_ids"]
+    turns = conn.execute(
+        f"SELECT t.*, s.external_session_id FROM turns t JOIN sessions s ON s.id = t.session_id"
+        f" WHERE t.id IN ({_in(turn_ids)}) ORDER BY s.started_at, t.ordinal", turn_ids).fetchall() if turn_ids else []
+
+    refs: dict[str, Ref] = {}
+    counts = {"E": 0, "F": 0}
+
+    def add(prefix: str, ref: Ref) -> str:
+        counts[prefix] += 1
+        label = f"{prefix}{counts[prefix]}"
+        refs[label] = ref
+        return label
+
+    questions, tests = [], []
+    limited = any(not (t["tree_before"] and t["tree_after"]) for t in turns)
+    text = scope_text(conn, scope)
+    out = ["# 작업 자료", "", f"- 프로젝트: {project['name']}", f"- 범위: {text}", f"- 턴: {len(turns)}개"]
+    if limited:
+        out.append("- 코드 근거 제한: Git 스냅샷이 없는 턴이 있어, 그 턴의 파일 변경은 Claude 도구 입력으로만 확인했다.")
+
+    answer_label: dict[str, str] = {}  # 턴 id → 자료에 넣은 AI 답변의 근거 ID
+    for turn in turns:
+        session = turn["external_session_id"][:8]
+        out += ["", f"## 턴 {turn['ordinal']} (세션 {session})"]
+        events = conn.execute("SELECT * FROM events WHERE turn_id = ? ORDER BY id", (turn["id"],)).fetchall()
+        prompt_event = next((e for e in events if e["event_name"] == "UserPromptSubmit"), None)
+        stop_event = next((e for e in reversed(events) if e["event_name"] == "Stop"), None)
+
+        if turn["prompt_text"]:
+            before = _preceding_message(conn, turn, session, answer_label, add, out)
+            label = add("E", Ref("event", prompt_event["id"], f"질문 (턴 {turn['ordinal']}, 세션 {session})")) \
+                if prompt_event else "-"
+            question = _clip(redact.mask_text(turn["prompt_text"]), MAX_QUESTION)
+            questions.append((label, turn["ordinal"], question, before))
+            out += ["", f"[{label}] 질문 (턴 {turn['ordinal']})", _quote(question)]
+
+        for e in events:
+            if e["event_name"] not in ("PostToolUse", "PostToolUseFailure") or not e["payload_json"]:
+                continue
+            payload = json.loads(e["payload_json"])
+            tool_input = payload.get("tool_input") if isinstance(payload.get("tool_input"), dict) else {}
+            failed = e["event_name"] == "PostToolUseFailure"
+            if e["tool_name"] in COMMAND_TOOLS:
+                command = str(tool_input.get("command") or "")
+                response = payload.get("tool_response")
+                if failed:
+                    output = str(payload.get("error") or "")
+                elif isinstance(response, dict):
+                    output = "\n".join(str(response.get(k) or "") for k in ("stdout", "stderr")).strip()
+                else:
+                    output = str(response or "")
+                is_test = bool(TEST_COMMAND.search(command))
+                if is_test and TEST_FAILED.search(output):
+                    failed = True
+                status = "실패" if failed else "성공"
+                label = add("E", Ref("event", e["id"], f"명령 · {status}: {_clip(command, 80)}",
+                                     test=(not failed) if is_test else None))
+                if is_test:
+                    tests.append(label)
+                out += ["", f"[{label}] 명령 · {'테스트 · ' if is_test else ''}{status}", _fence(command, "shell")]
+                if _mentions_excluded(command, root, extra):
+                    out.append("(출력 생략: 제외 경로를 다룬 명령)")
+                elif output:
+                    out.append(_fence(_clip(output, MAX_TEST_OUTPUT if is_test else MAX_OUTPUT)))
+            elif failed:
+                paths = [tool_input.get(k) for k in redact.PATH_KEYS if isinstance(tool_input.get(k), str)]
+                if tool_input.get("_vibelog") == "excluded" or any(redact.is_excluded(p, root, extra) for p in paths):
+                    continue
+                label = add("E", Ref("event", e["id"], f"도구 실패 · {e['tool_name']}"))
+                target = f" ({paths[0]})" if paths else ""
+                out += ["", f"[{label}] 도구 실패 · {e['tool_name']}{target}",
+                        _fence(_clip(str(payload.get("error") or ""), MAX_OUTPUT))]
+
+        if turn["assistant_text"] and stop_event:
+            label = add("E", Ref("event", stop_event["id"], f"AI 답변 (턴 {turn['ordinal']}, 세션 {session})"))
+            answer_label[turn["id"]] = label
+            out += ["", f"[{label}] AI 답변 (턴 {turn['ordinal']})", _quote(_clip(turn["assistant_text"], MAX_ANSWER))]
+
+    out += _changes_section(conn, turns, root, extra, add)
+    context = redact.mask_text("\n".join(out) + "\n")
+    return Material(context, refs, questions, tests, text, limited)
+
+
+def _preceding_message(conn, turn, session: str, answer_label: dict[str, str], add, out: list[str]):
+    """같은 세션에서 이 질문 바로 앞의 Claude 메시지: (근거 ID, 끝부분) | None.
+
+    앞 턴이 범위 안이면 이미 넣은 AI 답변의 ID를 쓴다. 범위 밖이면(--since, --commit) 끝부분을 자료에 따로 넣는다.
+    세션 첫 턴은 None이다 (다른 세션의 메시지는 맥락이 맞는다는 보장이 없어 쓰지 않는다).
+    """
+    prev = conn.execute(
+        "SELECT * FROM turns WHERE session_id = ? AND ordinal < ? AND assistant_text IS NOT NULL AND assistant_text != ''"
+        " ORDER BY ordinal DESC LIMIT 1", (turn["session_id"], turn["ordinal"])).fetchone()
+    if prev is None:
+        return None
+    tail = redact.mask_text(_tail(prev["assistant_text"]))
+    if prev["id"] in answer_label:
+        return answer_label[prev["id"]], tail
+    stop = conn.execute("SELECT id FROM events WHERE turn_id = ? AND event_name = 'Stop' ORDER BY id DESC LIMIT 1",
+                        (prev["id"],)).fetchone()
+    if stop is None:
+        return None
+    label = add("E", Ref("event", stop["id"], f"직전 Claude 메시지 (턴 {prev['ordinal']}, 세션 {session}, 범위 밖)"))
+    out += ["", f"[{label}] 직전 Claude 메시지 (턴 {prev['ordinal']}, 이 노트 범위 밖, 끝부분)", _quote(tail)]
+    return label, tail
+
+
+def _changes_section(conn, turns, root: str, extra: list[str], add) -> list[str]:
+    turn_ids = [t["id"] for t in turns]
+    if not turn_ids:
+        return []
+    ordinal = {t["id"]: t["ordinal"] for t in turns}
+    order = {t["id"]: i for i, t in enumerate(turns)}
+    rows = conn.execute(f"SELECT * FROM file_changes WHERE turn_id IN ({_in(turn_ids)})", turn_ids).fetchall()
+    rows = sorted((r for r in rows if not redact.is_excluded(r["path"], root, extra)),
+                  key=lambda r: (order[r["turn_id"]], r["path"]))
+    out = ["", "## 변경 파일"]
+    if not rows:
+        return out + ["", "(이 범위에서 기록된 파일 변경 없음)"]
+
+    items = []
+    for r in rows:
+        added, removed = _stat(r["patch"])
+        where = "프로젝트 밖 파일 · " if Path(r["path"]).is_absolute() or re.match(r"^[A-Za-z]:/", r["path"]) else ""
+        attribution = ATTRIBUTION[r["attribution"]]
+        label = add("F", Ref("file_change", r["id"],
+                             f"{r['path']} · {r['change_type']} · {where}{attribution} (턴 {ordinal[r['turn_id']]})"))
+        items.append((label, r, added, removed, where + attribution))
+
+    total = sum(len((r["patch"] or "").encode("utf-8")) for _, r, *_ in items)
+    if total > DIFF_BUDGET:
+        ranked = sorted(items, key=lambda i: (i[1]["attribution"] != "user", i[2] + i[3]), reverse=True)
+        full = {i[0] for i in ranked[:TOP_FILES]}
+    else:
+        full = {i[0] for i in items}
+
+    out += ["", "| ID | 파일 | 변경 | 귀속 | 턴 | +/- |", "| --- | --- | --- | --- | --- | --- |"]
+    for label, r, added, removed, attribution in items:
+        out.append(f"| {label} | {r['path']} | {r['change_type']} | {attribution} | {ordinal[r['turn_id']]} "
+                   f"| +{added}/-{removed} |")
+    if len(full) < len(items):
+        out += ["", f"전체 diff가 {DIFF_BUDGET // 1000}KB를 넘어, 변경이 큰 파일 {TOP_FILES}개만 전문을 넣었다. "
+                    "나머지는 위 표의 stat만 있다 (필요하면 Read로 현재 파일을 읽을 것)."]
+    for label, r, added, removed, attribution in items:
+        if label not in full:
+            continue
+        out += ["", f"### [{label}] {r['path']} ({r['change_type']} · {attribution} · 턴 {ordinal[r['turn_id']]})"]
+        out.append(_fence(_clip(r["patch"] or "(patch 없음)", MAX_PATCH), "diff"))
+    return out
+
+
+# ---------- claude -p ----------
+
+def build_prompt() -> str:
+    template = PROMPT_TEMPLATE.read_text(encoding="utf-8")
+    return template.replace("{{schema}}", json.dumps(prompt_schema(), ensure_ascii=False, indent=2))
+
+
+def claude_command() -> list[str]:
+    exe = shutil.which("claude") or "claude"
+    return [exe, "-p", "--output-format", "json", "--tools", READONLY_TOOLS, "--allowedTools", READONLY_TOOLS]
+
+
+def _spawn(cmd: list[str], *, input: bytes, cwd: str, env: dict, timeout: float) -> subprocess.CompletedProcess:
+    return subprocess.run(cmd, input=input, cwd=cwd, env=env, shell=False, capture_output=True, timeout=timeout)
+
+
+def run_claude(prompt: str, cwd: str) -> str:
+    """claude -p를 프롬프트(stdin)로 한 번 실행하고 result 텍스트를 돌려준다."""
+    env = dict(os.environ, VIBELOG_DISABLE="1")  # 이 세션의 Hook이 수집하지 않게 (PRD 7장 재귀 수집 방지)
+    try:
+        proc = _spawn(claude_command(), input=prompt.encode("utf-8"), cwd=cwd, env=env, timeout=CLAUDE_TIMEOUT_S)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        raise ClaudeError(f"claude -p 실행 실패: {e}") from e
+    stdout = (proc.stdout or b"").decode("utf-8", "replace")
+    try:
+        envelope = json.loads(stdout)
+    except json.JSONDecodeError:
+        detail = stdout.strip() or (proc.stderr or b"").decode("utf-8", "replace").strip()
+        raise ClaudeError(f"claude -p 출력이 JSON이 아님 (종료 코드 {proc.returncode}): {_clip(detail, 300)}") from None
+    result = envelope.get("result") if isinstance(envelope, dict) else None
+    if proc.returncode != 0 or not isinstance(envelope, dict) or envelope.get("is_error") \
+            or envelope.get("subtype") != "success" or not isinstance(result, str):
+        subtype = envelope.get("subtype") if isinstance(envelope, dict) else None
+        raise ClaudeError(f"claude -p 오류 (종료 코드 {proc.returncode}, {subtype}): {_clip(str(result), 300)}")
+    return result
+
+
+def parse(text: str) -> Note:
+    """모델 출력에서 JSON 객체 하나를 꺼내 스키마로 검사한다. 문자열 값은 마스킹한다."""
+    s = text.strip()
+    fenced = re.search(r"```(?:json)?\s*\n(.*?)```", s, re.S)
+    if fenced:
+        s = fenced.group(1)
+    start, end = s.find("{"), s.rfind("}")
+    if start < 0 or end < start:
+        raise ValueError(f"출력에 JSON 객체가 없음: {_clip(text, 200)}")
+    data = json.loads(s[start:end + 1])
+    if not isinstance(data, dict):
+        raise ValueError("출력이 JSON 객체가 아님")
+    return Note.model_validate(redact.mask(data))
+
+
+# ---------- 검사 ----------
+
+def check(note: Note, material: Material) -> Note:
+    """근거 없는 주장 → 추론, 검증 상태 → 테스트 로그 기준 (PRD 7장 5단계)."""
+    for _, claim in note.claims():
+        cited = list(dict.fromkeys(str(r).strip() for r in claim.evidence_refs))
+        valid = [r for r in cited if r in material.refs]
+        claim.inferred = not valid or len(valid) != len(cited)
+        claim.evidence_refs = valid
+
+    v = note.verification
+    if not material.tests:
+        status, detail, cited = "미실행", "이 범위에는 테스트 실행 기록이 없습니다.", []
+    else:
+        last = material.tests[-1]
+        passed = bool(material.refs[last].test)
+        status = "실행" if passed else "실패"
+        cited = [r for r in v.evidence_refs if r in material.tests and r != last] + [last]
+        detail = v.detail if v.status == status else \
+            f"마지막 테스트 실행({last})이 {'통과' if passed else '실패'}했습니다."
+    v.status, v.detail, v.evidence_refs, v.inferred = status, detail, cited, False
+    return note
+
+
+# ---------- Markdown ----------
+
+def _refs(claim: Claim) -> str:
+    if claim.inferred:
+        return " *(추론)*"
+    return f" `{', '.join(claim.evidence_refs)}`" if claim.evidence_refs else ""
+
+
+def render(note: Note, material: Material, note_id: str, project_name: str) -> str:
+    created = datetime.now().strftime("%Y-%m-%d %H:%M")
+    out = [f"# {note.title}", "",
+           f"> 프로젝트 {project_name} · {material.scope_text} · 도구 Claude · 검증 {note.verification.status}"
+           f" · 생성 {created} · VibeLog ID `{note_id}`"]
+    if material.limited:
+        out.append("> 코드 근거 제한: Git 스냅샷이 없는 턴은 Claude 도구 입력으로만 파일 변경을 확인했습니다.")
+    out += ["", "## 내 메모", "", "", "## AI 노트 · VibeLog 자동 생성", ""]
+
+    out += ["### 요약", "", note.summary.text + _refs(note.summary), "",
+            f"**목표:** {note.goal.text}{_refs(note.goal)}", ""]
+
+    out += ["### 내가 한 질문", ""]
+    for label, ordinal, question, before in material.questions:
+        out.append(f"- **턴 {ordinal}** `{label}`")
+        if before:
+            out.append(f"  - Claude: {' '.join(before[1].split())} `{before[0]}`")
+        out.append(f"  - 나: {_clip(' '.join(question.split()), 300)}")
+    out += ["- (없음)"] if not material.questions else []
+    out.append("")
+
+    out += ["### 변경 파일", ""]
+    for c in note.changes:
+        out += [f"- **`{c.file}`** — {c.what}{_refs(c)}", f"  - 왜: {c.why}"]
+    out += ["- (없음)"] if not note.changes else []
+    out.append("")
+
+    out += ["### 구조와 데이터 흐름", "", note.architecture.text + _refs(note.architecture), ""]
+
+    out += ["### 핵심 코드", ""]
+    for k in note.key_code:
+        out += [f"#### `{k.file}`{_refs(k)}", "", k.explanation, "", _fence(k.code), ""]
+    if not note.key_code:
+        out += ["- (없음)", ""]
+
+    out += ["### 왜 이 구조인가", "", note.rationale.text + _refs(note.rationale), ""]
+
+    out += ["### 시도와 실패", ""]
+    for m in note.mistakes:
+        out += [f"- **시도:** {m.attempt}{_refs(m)}", f"  - 실패: {m.failure}"]
+        if m.resolution:
+            out.append(f"  - 해결: {m.resolution}")
+    out += ["- (없음)"] if not note.mistakes else []
+    out.append("")
+
+    v = note.verification
+    out += ["### 검증", "", f"**{v.status}** — {v.detail}{_refs(v)}", ""]
+
+    out += ["### 배운 개념", ""]
+    out += [f"- **{c.name}** ({c.difficulty}): {c.definition}" for c in note.concepts] or ["- (없음)"]
+    out.append("")
+
+    out += ["### 자기 점검 질문", ""]
+    for i, q in enumerate(note.quiz, 1):
+        out += [f"{i}. {q.question}", f"   - 모범 답: {q.answer}"]
+    out += ["- (없음)"] if not note.quiz else []
+    out.append("")
+
+    out += ["### 근거 목록", ""]
+    out += [f"- `{label}` {ref.desc}" for label, ref in material.refs.items()] or ["- (없음)"]
+    return redact.mask_text("\n".join(out) + "\n")
+
+
+# ---------- 생성과 저장 ----------
+
+def notes_dir() -> Path:
+    return db.home() / "notes"
+
+
+def _claim_text(claim: Claim) -> str:
+    for attr in ("text", "what", "explanation", "failure", "detail"):
+        value = getattr(claim, attr, None)
+        if isinstance(value, str):
+            return value
+    return ""
+
+
+def generate(conn, note_id: str, progress=lambda message: None) -> Path:
+    """노트 하나를 만든다. 실패하면 notes.error에 남기고 NoteFailed. 각 단계는 바로 커밋한다.
+
+    progress(message): claude -p는 몇 분 걸리고 그동안 출력이 없으므로, 호출 전과 재시도 때 알린다.
+    """
+    row = conn.execute("SELECT * FROM notes WHERE id = ?", (note_id,)).fetchone()
+    project = conn.execute("SELECT * FROM projects WHERE id = ?", (row["project_id"],)).fetchone()
+    scope = json.loads(row["scope_json"])
+    if scope["kind"] == "session":  # 이어하기로 턴이 늘었을 수 있다
+        scope["turn_ids"] = _session_turns(conn, scope["session_id"])
+
+    material = gather(conn, project, scope)
+    prompt = build_prompt()
+    work = db.home() / "tmp" / f"note-{note_id}"
+    work.mkdir(parents=True, exist_ok=True)
+    (work / "context.md").write_text(material.context, encoding="utf-8")
+    (work / "prompt.md").write_text(prompt, encoding="utf-8")
+
+    stdin = f"{prompt}\n\n{material.context}"
+    size_kb = len(stdin.encode("utf-8")) / 1000
+    note, errors = None, []
+    for _ in range(2):  # 실패하면 1회 재시도
+        if errors:
+            progress(f"{material.scope_text}: 실패해서 1회 재시도합니다 ({_clip(errors[-1], 150)})")
+        else:
+            progress(f"{material.scope_text}: claude -p로 생성 중… (자료 {size_kb:.0f}KB, 보통 1~5분, 최대 "
+                     f"{CLAUDE_TIMEOUT_S // 60}분)")
+        text = stdin if not errors else (
+            f"{stdin}\n\n---\n이전 출력이 다음 이유로 거부됐다: {_clip(errors[-1], 500)}\n스키마에 맞는 JSON 객체 하나만 다시 출력하라.")
+        try:
+            note = parse(run_claude(text, project["root_path"]))
+            break
+        except (ClaudeError, ValueError, ValidationError) as e:
+            errors.append(str(e))
+    if note is None:
+        with conn:
+            conn.execute("UPDATE notes SET error = ?, updated_at = ? WHERE id = ?",
+                         (_clip(errors[-1], 2000), db.now(), note_id))
+        raise NoteFailed(_clip(errors[-1], 300))
+
+    note = check(note, material)
+    body = {
+        "note": note.model_dump(),
+        "refs": {label: {"type": r.type, "id": r.id, "desc": r.desc} for label, r in material.refs.items()},
+        "scope_text": material.scope_text,
+        "limited": material.limited,
+        "questions": [{"ref": label, "turn": ordinal, "text": q,
+                       "before": {"ref": before[0], "text": before[1]} if before else None}
+                      for label, ordinal, q, before in material.questions],
+    }
+    body_json = json.dumps(body, ensure_ascii=False)
+    markdown = render(note, material, note_id, project["name"])
+    path = notes_dir() / f"{note_id}.md"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(markdown, encoding="utf-8")
+
+    with conn:
+        conn.execute(
+            "UPDATE notes SET body_json = ?, content_hash = ?, error = NULL, updated_at = ?,"
+            " status = CASE status WHEN 'pending' THEN 'draft' ELSE status END WHERE id = ?",
+            (body_json, hashlib.sha256(body_json.encode("utf-8")).hexdigest(), db.now(), note_id))
+        conn.execute("DELETE FROM note_evidence WHERE note_id = ?", (note_id,))
+        conn.executemany(
+            "INSERT INTO note_evidence (note_id, ref_id, ref_type, claim) VALUES (?, ?, ?, ?)",
+            [(note_id, material.refs[r].id, material.refs[r].type, f"{name}: {_clip(_claim_text(c), 200)}")
+             for name, c in note.claims() for r in c.evidence_refs])
+    return path
+
+
+def run(session: str | None = None, commit: str | None = None, since: str | None = None,
+        cwd: Path | None = None, progress=lambda message: None) -> Report:
+    """`vibelog note` 본체. 범위를 못 정하면 ScopeError. progress는 진행 상황 한 줄씩 (generate 참고)."""
+    from vibelog import ingest
+
+    ingest.run_once()
+    report = Report()
+    conn = db.connect()
+    try:
+        with conn:
+            if session:
+                plans = [plan_session(conn, session)]
+            elif commit:
+                plans = [plan_commit(conn, commit, cwd or Path.cwd())]
+            elif since:
+                plans = plan_since(conn, since)
+            else:
+                plans, report.skipped = plan_default(conn)
+            pending = [r["id"] for r in conn.execute("SELECT id FROM notes WHERE status = 'pending' ORDER BY created_at")]
+            planned = [_open_note(conn, p) for p in plans]
+        todo = list(dict.fromkeys(pending + planned))
+        retry = len([n for n in todo if n in pending])
+        if todo:
+            progress(f"노트 {len(todo)}개를 만듭니다" + (f" (지난번 실패 {retry}개 포함)" if retry else ""))
+        for note_id in todo:
+            row = conn.execute("SELECT scope_json FROM notes WHERE id = ?", (note_id,)).fetchone()
+            label = scope_text(conn, json.loads(row["scope_json"]))
+            try:
+                report.created.append((label, generate(conn, note_id, progress)))
+            except NoteFailed as e:
+                report.failed.append((label, str(e)))
+    finally:
+        conn.close()
+    return report
