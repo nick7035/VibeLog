@@ -172,3 +172,32 @@ def test_doctor_flags_hook_with_missing_python(user_home, tmp_path):
     out = cli("doctor").output
 
     assert "[!!] Hook 명령" in out and "gone" in out
+
+
+def test_doctor_reports_events_without_turn(user_home, tmp_path):
+    """턴에 붙지 못한 이벤트(SessionStart·SessionEnd 제외)가 있으면 doctor가 건수와 세션을 알린다."""
+    from conftest import ingest, run_hook
+    proj = make_repo(tmp_path / "proj")
+    cli("add", str(proj))
+    # 같은 세션의 UserPromptSubmit 없이 PostToolUse만 오면 붙을 턴이 없다
+    tool = load_fixture("PostToolUse_Bash_20261105T085030_525000.json", cwd=str(proj))
+    run_hook(tool)
+    run_hook(load_fixture("SessionStart_none_20261104T160129_902546.json", cwd=str(proj)))
+    ingest()
+
+    out = cli("doctor").output
+
+    assert "[!!] 턴에 연결되지 않은 이벤트: 1건" in out
+    assert tool["session_id"][:8] in out
+
+
+def test_doctor_ok_when_all_events_in_turns(user_home, tmp_path):
+    from conftest import ingest, run_hooks, session_fixtures
+    proj = make_repo(tmp_path / "proj")
+    cli("add", str(proj))
+    run_hooks(session_fixtures("9625fe24", start="20261105T085023", end="20261105T085312_999999"), cwd=proj)
+    ingest()
+
+    out = cli("doctor").output
+
+    assert "[OK] 턴에 연결되지 않은 이벤트: 0건" in out

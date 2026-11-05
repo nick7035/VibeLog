@@ -338,6 +338,15 @@ def doctor() -> None:
             "SELECT (SELECT COUNT(*) FROM sessions), (SELECT COUNT(*) FROM turns),"
             " (SELECT COUNT(*) FROM events), (SELECT MAX(received_at) FROM events)").fetchone()
         typer.echo(f"{ok} DB: 세션 {s}, 턴 {t}, 이벤트 {e}, 마지막 이벤트 {last or '-'}")
+        # 턴 안에서 와야 할 이벤트(도구·Stop 등)가 턴에 못 붙었으면 턴 조립 규칙이 실제 입력과 어긋난 것
+        orphans = conn.execute(
+            "SELECT s.external_session_id, COUNT(*) AS n FROM events e JOIN sessions s ON s.id = e.session_id"
+            " WHERE e.turn_id IS NULL AND e.event_name NOT IN ('SessionStart', 'SessionEnd')"
+            " GROUP BY s.id ORDER BY MAX(e.id) DESC").fetchall()
+        total = sum(r["n"] for r in orphans)
+        typer.echo(f"{bad if total else ok} 턴에 연결되지 않은 이벤트: {total}건")
+        for r in orphans[:3]:
+            typer.echo(f"     세션 {r['external_session_id'][:8]}: {r['n']}건")
 
     # 최근 7일 안에 이벤트를 버린 미등록 폴더 (PRD 8장)
     recent = []
