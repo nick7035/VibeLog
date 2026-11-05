@@ -1,0 +1,21 @@
+{
+  "session_id": "9625fe24-e842-479a-9e2a-7cf290767dea",
+  "transcript_path": "C:\\Users\\sdedu\\.claude\\projects\\C--dev-workspace-workspace-game-No-Whistle\\9625fe24-e842-479a-9e2a-7cf290767dea.jsonl",
+  "cwd": "C:\\dev\\workspace\\workspace_game\\No-Whistle\\Assets\\Art\\Audio\\CC0\\Crowd",
+  "scratchpad_dir": "C:\\Users\\sdedu\\AppData\\Local\\Temp\\claude\\75ee3c009ec9dc71\\9625fe24-e842-479a-9e2a-7cf290767dea\\scratchpad",
+  "prompt_id": "4f0b31c3-6687-41c3-bc55-b41d736a6b56",
+  "permission_mode": "auto",
+  "effort": {
+    "level": "medium"
+  },
+  "hook_event_name": "PostToolUseFailure",
+  "tool_name": "Bash",
+  "tool_input": {
+    "command": "cd /c/dev/workspace/workspace_game/No-Whistle && cat .gitignore | head -40; ls -a Assets/Art/Audio/CC0/Crowd; git check-ignore -v Assets/Art/Audio/CC0/Crowd/crowd_cheer2.wav",
+    "description": "Check gitignore and crowd folder metas"
+  },
+  "tool_use_id": "toolu_0166dQTtLRTxcaje637nXZVE",
+  "error": "Exit code 1\n# Unity\n/[Ll]ibrary/\n/[Tt]emp/\n/[Oo]bj/\n/[Bb]uild/\n/[Bb]uilds/\n/[Ll]ogs/\n/[Uu]ser[Ss]ettings/\n/[Mm]emoryCaptures/\n/[Rr]ecordings/\n/Assets/Plugins/Editor/JetBrains*\n*.pidb.meta\n*.pdb.meta\n*.mdb.meta\nsysinfo.txt\ncrashlytics-build.properties\n/Assets/[Ss]treamingAssets/aa.meta\n/Assets/[Ss]treamingAssets/aa/*\n\n# IDE\n.vs/\n.vscode/\n.idea/\n*.csproj\n*.sln\n*.slnx\n*.suo\n*.user\n*.userprefs\n\n# OS\nThumbs.db\n.DS_Store\n.\n..\ncrowd_cheer1.wav\ncrowd_cheer1.wav.meta\ncrowd_cheer2.wav\ncrowd_cheer2.wav.meta\ncrowd_loop.wav\ncrowd_loop.wav.meta\n새 텍스트 문서.txt\n새 텍스트 문서.txt.meta",
+  "is_interrupt": false,
+  "duration_ms": 419
+}

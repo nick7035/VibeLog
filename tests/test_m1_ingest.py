@@ -164,3 +164,74 @@ def test_task_notification_continues_previous_turn(home, tmp_path):
     assert answer1 in turn["assistant_text"] and answer2 in turn["assistant_text"]
     assert turn["assistant_text"].index(answer1) < turn["assistant_text"].index(answer2)
     assert orphans == 0  # 알림 뒤의 도구 실행·Stop도 같은 턴에 붙는다
+
+
+# M1 실사용(2026-11-05)에서 발견: fixture는 실제 세션 9625fe24(No-Whistle)에서 DB에 쌓인 이벤트를 옮긴 것.
+# 작업 중에 보낸 메시지의 UserPromptSubmit은 직전 prompt_id로 오고, 그 뒤 도구 실행·Stop은
+# UserPromptSubmit 없이 새 prompt_id로 온다 (transcript의 promptId로 확인).
+
+def test_events_after_mid_turn_prompt_join_same_turn(home, tmp_path):
+    """작업 중 메시지가 여러 번 와도 한 턴이다. 새 prompt_id로 온 도구 실행·Stop도 그 턴에 붙고, Stop이 턴을 끝낸다."""
+    proj = make_repo(tmp_path / "proj")
+    cli("add", str(proj))
+    names = session_fixtures("9625fe24", start="20261105T085023", end="20261105T085312_999999")
+    assert len(names) == 8
+    prompts = [load_fixture(n)["prompt"] for n in names if n.startswith("UserPromptSubmit")]
+    stop = load_fixture(names[-1])
+    assert stop["hook_event_name"] == "Stop"
+    ups_keys = {load_fixture(n)["prompt_id"] for n in names if n.startswith("UserPromptSubmit")}
+    assert stop["prompt_id"] not in ups_keys  # Stop의 prompt_id로 온 UserPromptSubmit이 없다
+
+    run_hooks(names, cwd=proj)
+    ingest()
+
+    with db(home) as conn:
+        turns = conn.execute("SELECT * FROM turns").fetchall()
+        orphans = conn.execute("SELECT COUNT(*) FROM events WHERE turn_id IS NULL").fetchone()[0]
+    assert len(turns) == 1
+    turn = turns[0]
+    assert turn["status"] == "completed"
+    assert turn["assistant_text"] == stop["last_assistant_message"]
+    positions = [turn["prompt_text"].index(p) for p in prompts]
+    assert positions == sorted(positions)
+    assert orphans == 0
+
+
+def test_tool_failure_after_mid_turn_prompt_joins_turn(home, tmp_path):
+    """PostToolUseFailure도 새 prompt_id로 오면 같은 턴에 붙는다."""
+    proj = make_repo(tmp_path / "proj")
+    cli("add", str(proj))
+    names = session_fixtures("9625fe24", start="20261105T091102", end="20261105T091557_999999")
+    assert [n.split("_")[0] for n in names] == ["UserPromptSubmit", "UserPromptSubmit", "PostToolUse",
+                                                 "PostToolUse", "PostToolUseFailure", "Stop"]
+
+    run_hooks(names, cwd=proj)
+    ingest()
+
+    with db(home) as conn:
+        turns = conn.execute("SELECT * FROM turns").fetchall()
+        failure = conn.execute("SELECT turn_id FROM events WHERE event_name = 'PostToolUseFailure'").fetchone()
+        orphans = conn.execute("SELECT COUNT(*) FROM events WHERE turn_id IS NULL").fetchone()[0]
+    assert len(turns) == 1
+    assert turns[0]["status"] == "completed"
+    assert failure["turn_id"] == turns[0]["id"]
+    assert orphans == 0
+
+
+def test_session_end_with_unknown_prompt_id_does_not_join_turn(home, tmp_path):
+    """새 prompt_id로 붙이는 규칙은 턴 안의 이벤트(도구·Stop)에만 쓴다. SessionEnd는 세션만 끝낸다."""
+    proj = make_repo(tmp_path / "proj")
+    cli("add", str(proj))
+    names = session_fixtures("9625fe24", start="20261105T085023", end="20261105T085312_999999")
+    end = load_fixture("SessionEnd_none_20261104T160123_464371.json", cwd=str(proj),
+                       session_id=load_fixture(names[0])["session_id"], prompt_id="unknown-prompt-id")
+
+    run_hooks(names, cwd=proj)
+    run_hook(end)
+    ingest()
+
+    with db(home) as conn:
+        row = conn.execute("SELECT turn_id FROM events WHERE event_name = 'SessionEnd'").fetchone()
+        session = conn.execute("SELECT status FROM sessions").fetchone()
+    assert row["turn_id"] is None
+    assert session["status"] == "ended"

@@ -1,0 +1,26 @@
+{
+  "session_id": "9625fe24-e842-479a-9e2a-7cf290767dea",
+  "transcript_path": "C:\\Users\\sdedu\\.claude\\projects\\C--dev-workspace-workspace-game-No-Whistle\\9625fe24-e842-479a-9e2a-7cf290767dea.jsonl",
+  "cwd": "C:\\dev\\workspace\\workspace_game\\No-Whistle\\Assets\\Art\\Audio",
+  "scratchpad_dir": "C:\\Users\\sdedu\\AppData\\Local\\Temp\\claude\\75ee3c009ec9dc71\\9625fe24-e842-479a-9e2a-7cf290767dea\\scratchpad",
+  "prompt_id": "4f0b31c3-6687-41c3-bc55-b41d736a6b56",
+  "permission_mode": "auto",
+  "effort": {
+    "level": "medium"
+  },
+  "hook_event_name": "PostToolUse",
+  "tool_name": "ToolSearch",
+  "tool_input": {
+    "query": "select:WebFetch",
+    "max_results": 1
+  },
+  "tool_response": {
+    "matches": [
+      "WebFetch"
+    ],
+    "query": "select:WebFetch",
+    "total_deferred_tools": 179
+  },
+  "tool_use_id": "toolu_01Ax6AeUxK9ZjBxEVaZTqKFG",
+  "duration_ms": 16
+}

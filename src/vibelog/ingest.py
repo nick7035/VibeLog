@@ -30,6 +30,7 @@ from vibelog.providers import claude
 
 PROVIDERS = {"claude": claude.normalize}  # codex는 P1. 그 전까지 spool/codex는 건드리지 않는다
 IDLE_END = timedelta(hours=2)
+SESSION_EVENTS = ("SessionStart", "SessionEnd")  # 턴 밖의 이벤트: prompt_id를 몰라도 마지막 턴에 붙이지 않는다
 _TS = "%Y-%m-%dT%H:%M:%SZ"  # hook.py의 received_at 형식과 같게 맞춘다
 
 
@@ -63,7 +64,11 @@ def run_once() -> int:
 
 
 def ingest_file(conn: sqlite3.Connection, provider: str, normalize, path: Path) -> int:
-    record = json.loads(path.read_text(encoding="utf-8"))
+    return ingest_record(conn, provider, normalize, json.loads(path.read_text(encoding="utf-8")))
+
+
+def ingest_record(conn: sqlite3.Connection, provider: str, normalize, record: dict) -> int:
+    """스풀 기록 하나({id, project_id, received_at, payload})를 DB에 반영한다. 새로 저장했으면 1."""
     payload = record["payload"]
     ev = normalize(payload)
     received_at = record["received_at"]
@@ -142,6 +147,7 @@ def _turn(conn, session_id: str, ev) -> str | None:
 
     - 작업 중에 보낸 메시지: 같은 prompt_id로 온다 → 같은 턴, 질문 텍스트를 이어 붙인다.
     - 백그라운드 작업 완료 알림: 새 prompt_id로 온다 → 새 턴을 만들지 않고 직전 턴을 다시 연다.
+    - 작업 중 메시지 뒤의 도구 실행·Stop: UserPromptSubmit 없이 새 prompt_id로 온다 → 마지막 턴에 붙인다.
     """
     existing = _find_turn(conn, session_id, ev.turn_key)
 
@@ -172,6 +178,12 @@ def _turn(conn, session_id: str, ev) -> str | None:
         )
         return turn_id
 
+    if existing is None and ev.turn_key and ev.event_name not in SESSION_EVENTS:
+        # 작업 중 메시지 뒤에는 UserPromptSubmit 없이 새 prompt_id로 온다 → 진행 중인 마지막 턴에 붙인다.
+        # 이 이벤트의 external_turn_id가 남으므로, 같은 prompt_id로 나중에 오는 이벤트도 _find_turn이 이 턴을 찾는다.
+        existing = conn.execute(
+            "SELECT * FROM turns WHERE session_id = ? ORDER BY ordinal DESC LIMIT 1", (session_id,)
+        ).fetchone()
     if existing is None:
         return None
     if ev.event_name == "Stop":
