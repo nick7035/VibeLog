@@ -9,13 +9,16 @@
 - 미등록·일시정지 프로젝트의 이벤트는 버린다.
 
 등록 정보는 DB 대신 `%LOCALAPPDATA%\\VibeLog\\projects.json`을 읽는다 (`vibelog add/pause`가 쓴다):
-    {"version": 1, "projects": [{"id": "<ULID>", "root_path": "C:\\\\...", "capture_enabled": true}]}
+    {"version": 1, "projects": [{"id": "<ULID>", "root_path": "C:\\\\...", "capture_enabled": true,
+                                 "snapshot_enabled": true}]}
 
 스풀 기록 형식 (`spool/<provider>/<ULID>.json`):
     {"v": 1, "id": "<ULID>", "provider": "claude", "project_id": "<ULID>",
-     "received_at": "<UTC ISO8601>", "payload": {<마스킹된 Hook 입력>}}
+     "received_at": "<UTC ISO8601>", "payload": {<마스킹된 Hook 입력>},
+     "snapshot": {"tree": "<sha>", "ms": n} | {"skipped": "not_git" | "disabled" | "timeout" | "error", ...}}
 
-Git 스냅샷(PRD 5장 규칙 4)은 M2에서 붙인다.
+`snapshot`은 UserPromptSubmit·Stop에만 있다 (PRD 5장 규칙 4). payload 밖에 두어 중복 제거 지문에 영향을 주지 않는다.
+스냅샷 코드는 같은 폴더의 snapshot.py(표준 라이브러리만 사용)를 그 두 이벤트에서만 import한다.
 """
 
 import fnmatch
@@ -31,6 +34,7 @@ MAX_FIELD_CHARS = 1_000_000  # "1MB를 넘는 필드는 잘라낸다" (문자 �
 PROVIDERS = ("claude", "codex")
 REDACTED = "[REDACTED]"
 EXCLUDED = "[EXCLUDED]"
+SNAPSHOT_EVENTS = ("UserPromptSubmit", "Stop")  # snapshot.SNAPSHOT_EVENTS와 같게 둔다 (다른 이벤트에서는 import하지 않으려고)
 
 # 식별·라우팅에 쓰는 필드는 마스킹하지 않는다 (ID가 바뀌면 중복 제거·턴 조립이 깨진다)
 STRUCTURAL_KEYS = frozenset({
@@ -269,7 +273,25 @@ def main(argv, raw):
         "received_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "payload": payload,
     }
+    if payload.get("hook_event_name") in SNAPSHOT_EVENTS:
+        record["snapshot"] = take_snapshot(home, project, ulid)
     atomic_write(os.path.join(home, "spool", provider), ulid + ".json", json.dumps(record, ensure_ascii=False))
+
+
+def take_snapshot(home, project, name):
+    """Git 스냅샷을 뜬다. 실패해도 이벤트는 버리지 않고 snapshot에 이유만 남긴다."""
+    if not project.get("snapshot_enabled", True):
+        return {"skipped": "disabled"}
+    try:
+        here = os.path.dirname(os.path.abspath(__file__))
+        if here not in sys.path:
+            sys.path.insert(0, here)
+        import snapshot
+
+        return snapshot.take(project["root_path"], os.path.join(home, "tmp"), project.get("id") or "_", name)
+    except Exception as exc:
+        log_error()
+        return {"skipped": "error", "error": str(exc)[:500]}
 
 
 def log_error():

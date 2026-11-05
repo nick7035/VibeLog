@@ -60,7 +60,7 @@ def test_hook_garbage_stdin_exit0_no_stdout(home, tmp_path):
 
 
 # PRD 12: Hook 실행 시간이 fixture 리포(파일 500개)에서 300ms 이내다.
-# M1에는 스냅샷이 없으므로 수집 경로만 잰다. M2에서 스냅샷이 붙은 뒤에도 이 테스트가 통과해야 한다.
+# UPS는 Git 스냅샷까지 포함한다(M2). 첫 실행은 임시 인덱스 캐시를 만드는 실행이라 제외한다.
 
 def test_hook_runs_under_300ms_on_500_file_repo(home, tmp_path):
     proj = make_repo(tmp_path / "proj", n_files=500)
@@ -172,15 +172,26 @@ def test_spool_never_contains_env_file_content(home, tmp_path):
 
 
 # CLAUDE.md 절대 규칙 보조: hook.py는 표준 라이브러리만 import한다.
+# M2부터 hook.py는 같은 폴더의 snapshot.py를 스크립트 옆 모듈로 import한다 → snapshot.py도 표준 라이브러리만 써야 한다.
 
-def test_hook_imports_stdlib_only():
-    tree = ast.parse(HOOK.read_text(encoding="utf-8"))
+SIBLINGS = {"snapshot"}
+
+
+def _imports(path):
     modules = set()
-    for node in ast.walk(tree):
+    for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
         if isinstance(node, ast.Import):
             modules.update(a.name.split(".")[0] for a in node.names)
         elif isinstance(node, ast.ImportFrom):
-            assert node.level == 0, "hook.py는 패키지 내부 모듈을 import하지 않는다"
+            assert node.level == 0, f"{path.name}는 상대 import를 쓰지 않는다 (스크립트로 직접 실행됨)"
             modules.add(node.module.split(".")[0])
     modules.discard("__future__")
-    assert modules <= set(sys.stdlib_module_names), modules - set(sys.stdlib_module_names)
+    return modules
+
+
+def test_hook_imports_stdlib_only():
+    modules = _imports(HOOK)
+    assert modules - SIBLINGS <= set(sys.stdlib_module_names), modules - SIBLINGS - set(sys.stdlib_module_names)
+    for name in modules & SIBLINGS:
+        sibling = _imports(HOOK.with_name(f"{name}.py"))
+        assert sibling <= set(sys.stdlib_module_names), (name, sibling - set(sys.stdlib_module_names))

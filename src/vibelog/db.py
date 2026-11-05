@@ -92,11 +92,13 @@ def migrate(conn: sqlite3.Connection) -> None:
 
 def write_registry(conn: sqlite3.Connection) -> None:
     """projects 테이블을 projects.json으로 원자적으로 내보낸다."""
-    rows = conn.execute("SELECT id, root_path, capture_enabled FROM projects ORDER BY root_path").fetchall()
+    rows = conn.execute(
+        "SELECT id, root_path, capture_enabled, snapshot_enabled FROM projects ORDER BY root_path").fetchall()
     data = {
         "version": 1,
         "projects": [
-            {"id": r["id"], "root_path": r["root_path"], "capture_enabled": bool(r["capture_enabled"])}
+            {"id": r["id"], "root_path": r["root_path"], "capture_enabled": bool(r["capture_enabled"]),
+             "snapshot_enabled": bool(r["snapshot_enabled"])}
             for r in rows
         ],
     }

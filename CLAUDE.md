@@ -5,7 +5,8 @@ Claude Code·Codex CLI 작업을 Hook으로 수집해, 실제 코드 변경을 �
 
 ## 현재 단계
 
-- 진행 중: **M2 Git 스냅샷** (PRD 11장: `snapshot.py`, diff 귀속, 사용자 수정 분리)
+- 진행 중: **M3 노트 생성** (PRD 11장: `note.py`, 프롬프트, Pydantic 검사, 로컬 Markdown 출력)
+- 완료: M2 Git 스냅샷 (2026-11-05, 실사용 리포 2개에서 턴 diff 기록·`git status` 무오염 확인)
 - 완료: M1 Claude 수집 (2026-11-05, 실사용 DB에서 턴 조립·중복 0건 확인)
 - 완료: M0 착수 전 확인 (2026-11-04, fixture는 `tests/fixtures/claude/`, `tests/fixtures/codex/`)
 - 한 번에 한 단계만 구현한다. 다음 단계 기능을 미리 만들지 않는다. 단계가 끝나면 이 섹션을 갱신하자고 제안한다.

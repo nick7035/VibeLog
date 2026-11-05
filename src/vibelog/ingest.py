@@ -9,6 +9,8 @@
   단, 같은 prompt_id의 UserPromptSubmit(작업 중 보낸 메시지)과 `<task-notification>` 알림은 새 턴이 아니다 (_turn 참고).
 - 종료된 세션에 이벤트가 다시 오면 같은 세션을 다시 연다 (status=active, ended_at 비움).
 - SessionEnd 없이 마지막 이벤트 후 2시간이 지난 세션은 종료로 본다.
+- Git 스냅샷·변경 귀속 (PRD 6장): 새 턴의 UserPromptSubmit 트리 → tree_before, Stop 트리 → tree_after.
+  Stop마다 그 턴의 file_changes를 다시 계산한다 (알림으로 다시 열린 턴도 중복 없이). 귀속 규칙은 _attribute_turn 참고.
 - 파일 하나가 실패해도 나머지는 계속한다. 실패한 파일은 spool/_failed/<provider>/로 옮기고 logs/ingest.log에 남긴다.
 - 외부로 아무것도 보내지 않는다.
 """
@@ -16,16 +18,21 @@
 from __future__ import annotations
 
 import argparse
+import difflib
 import hashlib
 import json
+import os
 import shutil
 import sqlite3
+import subprocess
 import time
 import traceback
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from vibelog import db
+from vibelog import db, snapshot
+from vibelog import hook as redact  # 제외 경로·마스킹 규칙은 Hook과 같은 것을 쓴다
 from vibelog.providers import claude
 
 PROVIDERS = {"claude": claude.normalize}  # codex는 P1. 그 전까지 spool/codex는 건드리지 않는다
@@ -60,6 +67,7 @@ def run_once() -> int:
                 path.unlink(missing_ok=True)
         with conn:
             end_idle_sessions(conn)
+        warm_caches(conn)
     return stored
 
 
@@ -78,7 +86,7 @@ def ingest_record(conn: sqlite3.Connection, provider: str, normalize, record: di
         return 0
 
     session = _session(conn, provider, ev, record, received_at)
-    turn_id = _turn(conn, session["id"], ev)
+    turn_id, created = _turn(conn, session["id"], ev)
 
     conn.execute(
         "INSERT INTO events (id, session_id, turn_id, external_turn_id, event_name, tool_name, payload_json,"
@@ -86,6 +94,7 @@ def ingest_record(conn: sqlite3.Connection, provider: str, normalize, record: di
         (record["id"], session["id"], turn_id, ev.turn_key, ev.event_name, ev.tool_name,
          json.dumps(payload, ensure_ascii=False), fp, received_at),
     )
+    _apply_snapshot(conn, session, turn_id, created, ev, record)
     return 1
 
 
@@ -142,8 +151,8 @@ def _find_turn(conn, session_id: str, turn_key: str | None) -> sqlite3.Row | Non
     ).fetchone()
 
 
-def _turn(conn, session_id: str, ev) -> str | None:
-    """이벤트가 속한 턴 id. UserPromptSubmit이면 새 턴을 만든다. 맞는 턴이 없으면 None (세션에만 붙는다).
+def _turn(conn, session_id: str, ev) -> tuple[str | None, bool]:
+    """(이벤트가 속한 턴 id, 새로 만들었는지). UserPromptSubmit이면 새 턴을 만든다. 맞는 턴이 없으면 None (세션에만 붙는다).
 
     - 작업 중에 보낸 메시지: 같은 prompt_id로 온다 → 같은 턴, 질문 텍스트를 이어 붙인다.
     - 백그라운드 작업 완료 알림: 새 prompt_id로 온다 → 새 턴을 만들지 않고 직전 턴을 다시 연다.
@@ -156,15 +165,15 @@ def _turn(conn, session_id: str, ev) -> str | None:
             "SELECT * FROM turns WHERE session_id = ? ORDER BY ordinal DESC LIMIT 1", (session_id,)
         ).fetchone()
         if latest is None:
-            return None
+            return None, False
         conn.execute("UPDATE turns SET status = 'open' WHERE id = ?", (latest["id"],))
-        return latest["id"]
+        return latest["id"], False
 
     if ev.event_name == "UserPromptSubmit" and existing is not None:
         if not ev.is_notification:
             conn.execute("UPDATE turns SET prompt_text = ? WHERE id = ?",
                          (_join(existing["prompt_text"], ev.prompt), existing["id"]))
-        return existing["id"]
+        return existing["id"], False
 
     if ev.event_name == "UserPromptSubmit":
         ordinal = conn.execute(
@@ -176,7 +185,7 @@ def _turn(conn, session_id: str, ev) -> str | None:
             " VALUES (?, ?, ?, ?, ?, 'open')",
             (turn_id, session_id, ordinal, ev.turn_key, ev.prompt),
         )
-        return turn_id
+        return turn_id, True
 
     if existing is None and ev.turn_key and ev.event_name not in SESSION_EVENTS:
         # 작업 중 메시지 뒤에는 UserPromptSubmit 없이 새 prompt_id로 온다 → 진행 중인 마지막 턴에 붙인다.
@@ -185,13 +194,242 @@ def _turn(conn, session_id: str, ev) -> str | None:
             "SELECT * FROM turns WHERE session_id = ? ORDER BY ordinal DESC LIMIT 1", (session_id,)
         ).fetchone()
     if existing is None:
-        return None
+        return None, False
     if ev.event_name == "Stop":
         conn.execute(
             "UPDATE turns SET status = 'completed', assistant_text = ? WHERE id = ?",
             (_join(existing["assistant_text"], ev.assistant_text), existing["id"]),
         )
-    return existing["id"]
+    return existing["id"], False
+
+
+# ---------- Git 스냅샷과 변경 귀속 (PRD 6장) ----------
+
+EDIT_TOOLS = ("Edit", "Write", "MultiEdit")
+
+
+@dataclass
+class ToolEdit:
+    """한 턴에서 Claude Edit/Write/MultiEdit이 한 파일에 한 일."""
+    path: str                       # 저장할 경로: 프로젝트 안이면 상대, 밖이면 절대 ('/' 구분자)
+    outside: bool
+    change_type: str = "modified"
+    rewrote: bool = False           # Write: 파일 전체를 새로 씀 → 지워진 줄은 따로 확인할 수 없다
+    old_lines: set[str] = field(default_factory=set)
+    new_lines: set[str] = field(default_factory=set)
+    patches: list[str] = field(default_factory=list)
+
+
+def _apply_snapshot(conn, session, turn_id: str | None, created: bool, ev, record: dict) -> None:
+    snap = record.get("snapshot") or {}
+    _disable_if_slow(conn, record.get("project_id"), snap)
+    if turn_id is None:
+        return
+    # cwd가 다른 등록 프로젝트로 바뀐 뒤의 트리는 이 세션 프로젝트의 것이 아니다 (PRD 5장)
+    tree = snap.get("tree") if record.get("project_id") == session["project_id"] else None
+    project = conn.execute("SELECT * FROM projects WHERE id = ?", (session["project_id"],)).fetchone()
+
+    if ev.event_name == "UserPromptSubmit" and created and tree:
+        conn.execute("UPDATE turns SET tree_before = ? WHERE id = ?", (tree, turn_id))
+        _record_user_changes(conn, project, turn_id, tree)
+    elif ev.event_name == "Stop":
+        if tree:
+            conn.execute("UPDATE turns SET tree_after = ? WHERE id = ?", (tree, turn_id))
+        _attribute_turn(conn, project, session, turn_id)
+
+
+def _disable_if_slow(conn, project_id: str | None, snap: dict) -> None:
+    """warm 스냅샷이 2초를 넘은 프로젝트는 스냅샷을 끄고 tool_input만 근거로 쓴다 (PRD 6장 "큰 리포").
+
+    캐시를 처음 만드는 cold 실행은 원래 느리므로 판정에 쓰지 않는다.
+    """
+    if not project_id or snap.get("cold"):
+        return
+    if (snap.get("ms") or 0) <= snapshot.SLOW_MS and snap.get("skipped") != "timeout":
+        return
+    _disable_snapshots(conn, project_id, f"{snap.get('ms')}ms, {snap.get('skipped') or 'ok'}")
+
+
+def _disable_snapshots(conn, project_id: str, reason: str) -> None:
+    changed = conn.execute(
+        "UPDATE projects SET snapshot_enabled = 0 WHERE id = ? AND snapshot_enabled = 1", (project_id,)
+    ).rowcount
+    if changed:
+        db.write_registry(conn)
+        log(f"스냅샷이 느려({reason}) 프로젝트 {project_id}의 스냅샷을 껐습니다")
+
+
+def warm_caches(conn) -> None:
+    """스냅샷 캐시가 없는 프로젝트의 캐시를 미리 만든다. Hook이 3초 안에 cold 실행을 못 끝내는 리포도 warm으로 돌게 한다.
+
+    임시 인덱스만 쓰므로 사용자 Git 상태는 그대로다. 만든 트리는 쓰지 않는다 (객체는 .git/objects에 남을 수 있음).
+    """
+    tmp = db.home() / "tmp"
+    for project in conn.execute(
+        "SELECT * FROM projects WHERE capture_enabled = 1 AND snapshot_enabled = 1").fetchall():
+        root = project["root_path"]
+        if Path(snapshot.cache_path(tmp, project["id"])).exists() or not Path(root).is_dir():
+            continue
+        try:
+            result = snapshot.take(root, tmp, project["id"], f"warm-{db.new_id()}", budget=snapshot.WARM_BUDGET_S)
+        except (snapshot.SnapshotError, OSError, subprocess.SubprocessError):
+            log(f"스냅샷 캐시 준비 실패 ({root})\n{traceback.format_exc()}")
+            continue
+        if result.get("skipped") == "timeout":
+            with conn:
+                _disable_snapshots(conn, project["id"], f"캐시 준비 {snapshot.WARM_BUDGET_S:.0f}초 초과")
+
+
+def _insert_changes(conn, turn_id: str, rows: list[tuple[str, str, str | None, str]]) -> None:
+    conn.executemany(
+        "INSERT INTO file_changes (id, turn_id, path, change_type, patch, attribution) VALUES (?, ?, ?, ?, ?, ?)",
+        [(db.new_id(), turn_id, path, kind, patch, attribution) for path, kind, patch, attribution in rows],
+    )
+
+
+def _tree_diff(project, before: str, after: str) -> list[tuple[str, str, str]]:
+    """제외 경로를 뺀 파일별 변경 [(change_type, 상대 경로, 마스킹된 patch)]. git 오류는 기록하고 빈 목록."""
+    root = project["root_path"]
+    try:
+        entries = snapshot.diff(root, before, after)
+    except (snapshot.SnapshotError, OSError, subprocess.SubprocessError):
+        log(f"트리 비교 실패 ({root} {before[:10]}..{after[:10]})\n{traceback.format_exc()}")
+        return []
+    extra = redact.load_ignore(root)
+    return [(kind, path, redact.mask_text(patch)) for kind, path, patch in entries
+            if not redact.is_excluded(path, root, extra)]
+
+
+def _record_user_changes(conn, project, turn_id: str, tree_before: str) -> None:
+    """이전 턴이 끝난 트리와 이번 턴이 시작한 트리의 차이 = 턴 사이 사용자 수정. 이번 턴에 user로 붙인다."""
+    turn = conn.execute("SELECT session_id, ordinal FROM turns WHERE id = ?", (turn_id,)).fetchone()
+    prev = conn.execute(
+        "SELECT tree_after FROM turns WHERE session_id = ? AND ordinal < ? ORDER BY ordinal DESC LIMIT 1",
+        (turn["session_id"], turn["ordinal"]),
+    ).fetchone()
+    if prev is None or not prev["tree_after"] or prev["tree_after"] == tree_before:
+        return
+    _insert_changes(conn, turn_id, [(path, kind, patch, "user")
+                                    for kind, path, patch in _tree_diff(project, prev["tree_after"], tree_before)])
+
+
+def _attribute_turn(conn, project, session, turn_id: str) -> None:
+    """턴의 AI 쪽 file_changes를 다시 만든다 (user 행은 그대로).
+
+    - 스냅샷 diff의 파일: 같은 턴 Edit/Write의 tool_input으로 바뀐 줄이 모두 설명되면 observed,
+      아니면 correlated. 같은 리포에서 다른 세션의 턴이 겹쳤으면 correlated 대신 uncertain.
+    - 프로젝트 밖 파일, 그리고 스냅샷이 없는 턴(Git 아님, 꺼짐, 실패)의 파일: tool_input만으로 observed.
+    """
+    conn.execute("DELETE FROM file_changes WHERE turn_id = ? AND attribution != 'user'", (turn_id,))
+    turn = conn.execute("SELECT * FROM turns WHERE id = ?", (turn_id,)).fetchone()
+    edits = _tool_edits(conn, project["root_path"], turn_id)
+    has_trees = bool(turn["tree_before"] and turn["tree_after"])
+
+    rows = []
+    if has_trees:
+        overlap = _overlapping_session(conn, project["id"], session["id"], turn_id)
+        for kind, path, patch in _tree_diff(project, turn["tree_before"], turn["tree_after"]):
+            edit = edits.get(os.path.normcase(path))
+            if edit is not None and _explained(patch, edit):
+                attribution = "observed"
+            else:
+                attribution = "uncertain" if overlap else "correlated"
+            rows.append((path, kind, patch, attribution))
+    for edit in edits.values():
+        if edit.outside or not has_trees:
+            rows.append((edit.path, edit.change_type, "\n".join(edit.patches), "observed"))
+    _insert_changes(conn, turn_id, rows)
+
+
+def _tool_edits(conn, root: str, turn_id: str) -> dict[str, ToolEdit]:
+    """턴의 성공한 Edit/Write/MultiEdit을 파일별로 모은다. 키는 os.path.normcase(경로). 제외 경로는 뺀다."""
+    extra = redact.load_ignore(root)
+    edits: dict[str, ToolEdit] = {}
+    rows = conn.execute(
+        f"SELECT payload_json FROM events WHERE turn_id = ? AND event_name = 'PostToolUse'"
+        f" AND tool_name IN ({','.join('?' * len(EDIT_TOOLS))}) AND payload_json IS NOT NULL ORDER BY id",
+        (turn_id, *EDIT_TOOLS),
+    ).fetchall()
+    for row in rows:
+        payload = json.loads(row["payload_json"])
+        tool_input = payload.get("tool_input")
+        if not isinstance(tool_input, dict) or tool_input.get("_vibelog") == "excluded":
+            continue
+        file_path = tool_input.get("file_path")
+        if not isinstance(file_path, str) or not file_path:
+            continue
+        full = os.path.abspath(os.path.join(payload.get("cwd") or root, file_path))
+        if redact.is_excluded(full, root, extra):
+            continue
+        try:
+            rel = os.path.relpath(full, root)
+            outside = rel == ".." or rel.startswith(".." + os.sep)
+        except ValueError:  # 다른 드라이브
+            outside = True
+        path = Path(full).as_posix() if outside else Path(rel).as_posix()
+
+        tool = payload.get("tool_name")
+        if tool == "Write":
+            pieces = [(None, tool_input.get("content"))]
+        elif tool == "MultiEdit":
+            pieces = [(e.get("old_string"), e.get("new_string")) for e in tool_input.get("edits") or []
+                      if isinstance(e, dict)]
+        else:
+            pieces = [(tool_input.get("old_string"), tool_input.get("new_string"))]
+
+        key = os.path.normcase(path)
+        edit = edits.get(key)
+        if edit is None:
+            response = payload.get("tool_response")
+            created = tool == "Write" and isinstance(response, dict) and response.get("type") == "create"
+            edit = edits[key] = ToolEdit(path=path, outside=outside, change_type="added" if created else "modified")
+        for old, new in pieces:
+            old = old if isinstance(old, str) else None
+            new = new if isinstance(new, str) else ""
+            edit.rewrote |= old is None
+            edit.old_lines |= _lines(old or "")
+            edit.new_lines |= _lines(new)
+            edit.patches.append("\n".join(difflib.unified_diff(
+                (old or "").splitlines(), new.splitlines(),
+                "/dev/null" if old is None else f"a/{path}", f"b/{path}", lineterm="")))
+    return edits
+
+
+def _lines(text: str) -> set[str]:
+    return {line.strip() for line in text.splitlines() if line.strip()}
+
+
+def _explained(patch: str, edit: ToolEdit) -> bool:
+    """patch의 추가된 줄이 모두 tool_input의 새 내용에, 지워진 줄이 모두 이전 내용에 있으면 True. 공백 차이는 무시."""
+    added, removed = [], []
+    in_hunk = False
+    for line in patch.splitlines():
+        if line.startswith("@@"):
+            in_hunk = True
+        elif in_hunk and line.startswith("+"):
+            added.append(line[1:].strip())
+        elif in_hunk and line.startswith("-"):
+            removed.append(line[1:].strip())
+    if not all(a in edit.new_lines for a in added if a):
+        return False
+    return edit.rewrote or all(r in edit.old_lines for r in removed if r)
+
+
+def _overlapping_session(conn, project_id: str, session_id: str, turn_id: str) -> bool:
+    """같은 프로젝트의 다른 세션에 이 턴과 시간이 겹치는 턴이 있으면 True (PRD 6장 Uncertain)."""
+    start, end = conn.execute(
+        "SELECT MIN(received_at), MAX(received_at) FROM events WHERE turn_id = ?", (turn_id,)
+    ).fetchone()
+    if start is None:
+        return False
+    row = conn.execute(
+        "SELECT 1 FROM turns t JOIN sessions s ON s.id = t.session_id JOIN events e ON e.turn_id = t.id"
+        " WHERE s.project_id = ? AND s.id != ? GROUP BY t.id"
+        " HAVING MIN(e.received_at) <= ? AND (MAX(e.received_at) >= ? OR (t.status = 'open' AND s.status = 'active'))"
+        " LIMIT 1",
+        (project_id, session_id, end, start),
+    ).fetchone()
+    return row is not None
 
 
 def end_idle_sessions(conn: sqlite3.Connection, now: datetime | None = None) -> int:

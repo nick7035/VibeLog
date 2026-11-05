@@ -1,4 +1,4 @@
-"""vibelog 명령 (typer). M1: add, pause, resume, install-hooks, doctor."""
+"""vibelog 명령 (typer). M1: add, pause, resume, install-hooks, doctor. M2: doctor에 스냅샷 상태."""
 
 from __future__ import annotations
 
@@ -332,12 +332,15 @@ def doctor() -> None:
         typer.echo(f"{ok if projects else bad} 등록 프로젝트 {len(projects)}개")
         for p in projects:
             state = "수집" if p["capture_enabled"] else "일시정지"
+            if not p["snapshot_enabled"]:
+                state += ", 스냅샷 꺼짐: tool_input만 근거"
             missing = "" if Path(p["root_path"]).exists() else "  ← 폴더 없음 (옮겼다면 vibelog add <새 경로>)"
             typer.echo(f"     {p['name']} [{state}] {p['root_path']}{missing}")
-        s, t, e, last = conn.execute(
+        s, t, e, f, last = conn.execute(
             "SELECT (SELECT COUNT(*) FROM sessions), (SELECT COUNT(*) FROM turns),"
-            " (SELECT COUNT(*) FROM events), (SELECT MAX(received_at) FROM events)").fetchone()
-        typer.echo(f"{ok} DB: 세션 {s}, 턴 {t}, 이벤트 {e}, 마지막 이벤트 {last or '-'}")
+            " (SELECT COUNT(*) FROM events), (SELECT COUNT(*) FROM file_changes),"
+            " (SELECT MAX(received_at) FROM events)").fetchone()
+        typer.echo(f"{ok} DB: 세션 {s}, 턴 {t}, 이벤트 {e}, 파일 변경 {f}, 마지막 이벤트 {last or '-'}")
         # 턴 안에서 와야 할 이벤트(도구·Stop 등)가 턴에 못 붙었으면 턴 조립 규칙이 실제 입력과 어긋난 것
         orphans = conn.execute(
             "SELECT s.external_session_id, COUNT(*) AS n FROM events e JOIN sessions s ON s.id = e.session_id"
