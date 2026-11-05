@@ -418,6 +418,35 @@ def test_ingest_prepares_snapshot_cache_so_hook_runs_warm(home, tmp_path):
     assert "cold" not in record["snapshot"]
 
 
+def test_same_size_edit_in_same_timestamp_as_cached_index_is_detected(home, tmp_path):
+    """캐시 인덱스와 같은 시각에 같은 크기로 바뀐 파일도 잡는다 (git racy-index 검사가 캐시 인덱스의 시각을 봐야 한다).
+
+    파일의 크기·수정 시각이 이전 스냅샷 때와 같으면 git은 인덱스 시각보다 늦지 않은 항목만 다시 해시한다.
+    캐시를 복사할 때 수정 시각이 '지금'으로 바뀌면 이 검사가 꺼져 변경을 놓친다 (실제로 같은 초 안의 수정에서 간헐 발생).
+    """
+    import os
+    import time
+
+    from vibelog import snapshot
+
+    proj = make_repo(tmp_path / "proj", n_files=1)
+    tmp = home / "tmp"
+    target = proj / "same.py"
+    t0 = time.time() - 100
+    write(target, "X = 1\n")
+    os.utime(target, (t0, t0))
+    first = snapshot.take(str(proj), str(tmp), "p", "one")
+
+    write(target, "X = 2\n")                 # 같은 크기
+    os.utime(target, (t0, t0))               # 같은 수정 시각
+    os.utime(snapshot.cache_path(str(tmp), "p"), (t0, t0))  # 캐시 인덱스도 같은 시각에 쓰인 것으로
+    second = snapshot.take(str(proj), str(tmp), "p", "two")
+
+    assert first["tree"] != second["tree"]
+    [(kind, path, patch)] = snapshot.diff(str(proj), first["tree"], second["tree"])
+    assert path == "same.py" and "+X = 2" in patch
+
+
 # CLAUDE.md: git commit/stash/checkout/reset/실제 인덱스 add를 코드에서 호출하지 않는다. shell=True 금지.
 
 def test_git_calls_use_only_allowed_subcommands():

@@ -85,7 +85,9 @@ def take(root, tmp_dir, cache_key, name, budget=BUDGET_S):
     cold = {}
     try:
         try:
-            shutil.copyfile(cache, idx)
+            # copy2: 캐시의 수정 시각을 그대로 둔다. 복사본 시각이 '지금'이 되면 git racy-index 검사가 꺼져
+            # 캐시를 만든 시각과 같은 시각에 같은 크기로 바뀐 파일을 변경 없음으로 본다.
+            shutil.copy2(cache, idx)
         except FileNotFoundError:
             cold = {"cold": True}
             # 커밋이 없는 리포면 read-tree가 실패한다 → 빈 인덱스에서 시작한다
