@@ -10,19 +10,19 @@ Claude Code·Codex CLI 작업을 Hook으로 수집해, **실제 코드 변경을
 
 ## 현재 상태
 
-**M1 Claude 수집 진행 중.** 구현과 테스트(`uv run pytest` 23개)는 끝났고, 2026-11-04부터 이 저장소에서 실제 수집을 켜 두고 있다.
-M1 완료 기준(실제 세션 하루치가 턴 단위로 DB에 쌓이고 중복 0건)을 확인하면 M1을 끝낸다.
+**M4 Notion 진행 예정.** M3까지 끝났고(`uv run pytest` 66개), 2026-11-04부터 실제 프로젝트에서 수집을 켜 두고 있다.
+노트는 지금 로컬 Markdown(`%LOCALAPPDATA%\VibeLog\notes\`)으로 나오고, Notion 게시는 M4에서 붙인다.
 
-지금 동작하는 명령은 `add`, `pause`, `resume`, `install-hooks`, `doctor`이다. 아래 "사용법"의 나머지는 PRD 기준의 목표 동작이다.
+지금 동작하는 명령은 `add`, `pause`, `resume`, `install-hooks`, `doctor`, `note`, `sessions`이다. 아래 "사용법"의 나머지는 PRD 기준의 목표 동작이다.
 실제 Hook 입력 fixture는 `tests/fixtures/claude/`, `tests/fixtures/codex/`에 있다.
 
 | 단계 | 내용 | 상태 |
 | --- | --- | --- |
 | M0 | 실제 Hook 입력 fixture 수집, 14장 체크리스트 | 완료 (2026-11-04) |
-| M1 | Claude 수집: `hook.py`, 스풀, ingest, DB, `install-hooks`, `add`, `pause`, `doctor` | 진행 중 (실사용 확인) |
-| M2 | Git 스냅샷, diff 귀속, 사용자 수정 분리 | - |
-| M3 | 노트 생성 (`claude -p`, Pydantic 검사, 로컬 Markdown) | - |
-| M4 | Notion 게시·동기화 | - |
+| M1 | Claude 수집: `hook.py`, 스풀, ingest, DB, `install-hooks`, `add`, `pause`, `doctor` | 완료 (2026-11-05) |
+| M2 | Git 스냅샷, diff 귀속, 사용자 수정 분리 | 완료 (2026-11-05) |
+| M3 | 노트 생성 (`claude -p`, Pydantic 검사, 로컬 Markdown) | 완료 (2026-11-06) |
+| M4 | Notion 게시·동기화 | 진행 예정 |
 | M5 | 안정화 | - |
 | P1 | Codex CLI 수집 | MVP 이후 |
 
@@ -95,13 +95,17 @@ README.md                   이 문서
 CLAUDE.md                   Claude Code 작업 규칙
 pyproject.toml              패키지 정의 (uv)
 docs/PRD.md                 요구사항 (기준 문서)
-migrations/001_init.sql     M1 테이블: projects, sessions, turns, events
+migrations/                 001 수집, 002 턴 키, 003 파일 변경, 004 노트
 src/vibelog/hook.py         Hook 진입점: stdin → 등록 확인 → 마스킹 → 스풀 (표준 라이브러리만)
-src/vibelog/ingest.py       스풀 → SQLite, 중복 제거, 세션·턴 조립
+src/vibelog/ingest.py       스풀 → SQLite, 중복 제거, 세션·턴 조립, 변경 귀속
 src/vibelog/providers/      Claude 이벤트 정규화
 src/vibelog/db.py           연결, 마이그레이션, Hook용 projects.json
-src/vibelog/cli.py          add, pause, resume, install-hooks, doctor
+src/vibelog/snapshot.py     임시 인덱스 Git 스냅샷, 트리 비교
+src/vibelog/note.py         자료 모으기 → claude -p → 근거 검사 → DB·Markdown
+src/vibelog/schema.py       노트 스키마 (Pydantic)
+prompts/note.md             노트 생성 지시문
+src/vibelog/cli.py          add, pause, resume, install-hooks, doctor, note, sessions
 scripts/dump_hook.py        M0 임시 Hook: stdin을 fixture로 덤프 (fixture를 다시 모을 때만 사용)
-tests/                      M1 인수 테스트, fixtures/claude·codex 실제 Hook 입력 샘플
+tests/                      M1~M3 인수 테스트, fixtures/claude·codex 실제 Hook 입력 샘플
 ```
 

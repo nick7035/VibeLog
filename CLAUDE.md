@@ -5,7 +5,8 @@ Claude Code·Codex CLI 작업을 Hook으로 수집해, 실제 코드 변경을 �
 
 ## 현재 단계
 
-- 진행 중: **M3 노트 생성** (PRD 11장: `note.py`, 프롬프트, Pydantic 검사, 로컬 Markdown 출력)
+- 진행 중: **M4 Notion** (PRD 11장: `notion.py`, 2개 DB 자동 생성, upsert, `sync`)
+- 완료: M3 노트 생성 (2026-11-06, PRD v1.2 개발 기록 형식. 실사용 세션 노트 3개를 읽고 맥락 파악 확인)
 - 완료: M2 Git 스냅샷 (2026-11-05, 실사용 리포 2개에서 턴 diff 기록·`git status` 무오염 확인)
 - 완료: M1 Claude 수집 (2026-11-05, 실사용 DB에서 턴 조립·중복 0건 확인)
 - 완료: M0 착수 전 확인 (2026-11-04, fixture는 `tests/fixtures/claude/`, `tests/fixtures/codex/`)
