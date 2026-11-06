@@ -11,7 +11,10 @@
 - SessionEnd 없이 마지막 이벤트 후 2시간이 지난 세션은 종료로 본다.
 - Git 스냅샷·변경 귀속 (PRD 6장): 새 턴의 UserPromptSubmit 트리 → tree_before, Stop 트리 → tree_after.
   Stop마다 그 턴의 file_changes를 다시 계산한다 (알림으로 다시 열린 턴도 중복 없이). 귀속 규칙은 _attribute_turn 참고.
+- Stop이 오지 않은 턴(사용자 중단, 재부팅)은 다음 턴·SessionEnd·2시간 종료 처리 때 닫고 변경을 귀속한다 (_close_interrupted).
 - 파일 하나가 실패해도 나머지는 계속한다. 실패한 파일은 spool/_failed/<provider>/로 옮기고 logs/ingest.log에 남긴다.
+  DB 잠김과 동시 처리 중복은 파일 문제가 아니므로 스풀에 두고 다음 실행에 맡긴다.
+- 하루 한 번 보존 기간을 적용한다 (daily_cleanup): payload_json 90일, tmp/note-* 30일, 비정상 종료로 남은 임시 파일.
 - 외부로 아무것도 보내지 않는다.
 """
 
@@ -37,6 +40,10 @@ from vibelog.providers import claude
 
 PROVIDERS = {"claude": claude.normalize}  # codex는 P1. 그 전까지 spool/codex는 건드리지 않는다
 IDLE_END = timedelta(hours=2)
+PAYLOAD_DAYS = 90       # PRD 8장 보존 기간
+NOTE_TMP_DAYS = 30
+LEFTOVER_DAYS = 1       # 이보다 오래된 임시 인덱스·스풀 임시 파일은 쓰는 프로세스가 없다 (Hook timeout 5초)
+CLEANUP_INTERVAL_S = 86400
 SESSION_EVENTS = ("SessionStart", "SessionEnd")  # 턴 밖의 이벤트: prompt_id를 몰라도 마지막 턴에 붙이지 않는다
 _TS = "%Y-%m-%dT%H:%M:%SZ"  # hook.py의 received_at 형식과 같게 맞춘다
 
@@ -61,6 +68,17 @@ def run_once() -> int:
                         stored += ingest_file(conn, provider, normalize, path)
                 except FileNotFoundError:
                     continue  # 다른 ingest가 먼저 처리함
+                except sqlite3.IntegrityError as e:
+                    if "UNIQUE" in str(e):
+                        continue  # 다른 ingest와 동시에 처리함. 다음 실행이 중복으로 보고 파일을 지운다
+                    _fail(provider, path)
+                    continue
+                except sqlite3.OperationalError as e:
+                    if "locked" in str(e) or "busy" in str(e):
+                        log(f"DB가 잠겨 있어 다음 실행으로 미룹니다: {path.name}")
+                        return stored
+                    _fail(provider, path)
+                    continue
                 except Exception:
                     _fail(provider, path)
                     continue
@@ -68,6 +86,7 @@ def run_once() -> int:
         with conn:
             end_idle_sessions(conn)
         warm_caches(conn)
+        daily_cleanup(conn)
     return stored
 
 
@@ -95,6 +114,8 @@ def ingest_record(conn: sqlite3.Connection, provider: str, normalize, record: di
          json.dumps(payload, ensure_ascii=False), fp, received_at),
     )
     _apply_snapshot(conn, session, turn_id, created, ev, record)
+    if ev.event_name == "SessionEnd":
+        _close_open_turns(conn, session["id"])
     return 1
 
 
@@ -229,6 +250,8 @@ def _apply_snapshot(conn, session, turn_id: str | None, created: bool, ev, recor
     tree = snap.get("tree") if record.get("project_id") == session["project_id"] else None
     project = conn.execute("SELECT * FROM projects WHERE id = ?", (session["project_id"],)).fetchone()
 
+    if ev.event_name == "UserPromptSubmit" and created:
+        _close_interrupted(conn, project, session, turn_id, tree)
     if ev.event_name == "UserPromptSubmit" and created and tree:
         conn.execute("UPDATE turns SET tree_before = ? WHERE id = ?", (tree, turn_id))
         _record_user_changes(conn, project, turn_id, tree)
@@ -236,6 +259,27 @@ def _apply_snapshot(conn, session, turn_id: str | None, created: bool, ev, recor
         if tree:
             conn.execute("UPDATE turns SET tree_after = ? WHERE id = ?", (tree, turn_id))
         _attribute_turn(conn, project, session, turn_id)
+
+
+def _close_interrupted(conn, project, session, turn_id: str, tree: str | None) -> None:
+    """직전 턴이 Stop 없이 끝났으면(사용자 중단) 이번 턴의 시작 트리를 그 턴의 종료 트리로 삼아 닫는다."""
+    prev = conn.execute(
+        "SELECT p.* FROM turns t JOIN turns p ON p.session_id = t.session_id AND p.ordinal = t.ordinal - 1"
+        " WHERE t.id = ?", (turn_id,)).fetchone()
+    if prev is None or prev["status"] != "open":
+        return
+    conn.execute("UPDATE turns SET status = 'completed', tree_after = COALESCE(tree_after, ?) WHERE id = ?",
+                 (tree, prev["id"]))
+    _attribute_turn(conn, project, session, prev["id"])
+
+
+def _close_open_turns(conn, session_id: str) -> None:
+    """세션이 끝났는데 열린 턴을 닫는다. 종료 트리가 없으므로 변경은 tool_input만으로 남는다."""
+    session = conn.execute("SELECT * FROM sessions WHERE id = ?", (session_id,)).fetchone()
+    project = conn.execute("SELECT * FROM projects WHERE id = ?", (session["project_id"],)).fetchone()
+    for turn in conn.execute("SELECT id FROM turns WHERE session_id = ? AND status = 'open'", (session_id,)).fetchall():
+        conn.execute("UPDATE turns SET status = 'completed' WHERE id = ?", (turn["id"],))
+        _attribute_turn(conn, project, session, turn["id"])
 
 
 def _disable_if_slow(conn, project_id: str | None, snap: dict) -> None:
@@ -442,7 +486,48 @@ def end_idle_sessions(conn: sqlite3.Connection, now: datetime | None = None) -> 
     ).fetchall()
     conn.executemany("UPDATE sessions SET status = 'ended', ended_at = ? WHERE id = ?",
                      [(r["last_at"], r["id"]) for r in rows])
+    for r in rows:
+        _close_open_turns(conn, r["id"])
     return len(rows)
+
+
+# ---------- 보존 기간 (PRD 8장) ----------
+
+def daily_cleanup(conn: sqlite3.Connection) -> None:
+    """워커가 1분마다 돌아도 정리는 하루 한 번만 한다. 시각은 last_cleanup 파일의 수정 시각으로 안다."""
+    marker = db.home() / "last_cleanup"
+    if marker.exists() and time.time() - marker.stat().st_mtime < CLEANUP_INTERVAL_S:
+        return
+    with conn:
+        clear_old_payloads(conn)
+    remove_old_files()
+    marker.touch()
+
+
+def clear_old_payloads(conn: sqlite3.Connection, now: datetime | None = None) -> int:
+    cutoff = ((now or datetime.now(timezone.utc)) - timedelta(days=PAYLOAD_DAYS)).strftime(_TS)
+    return conn.execute("UPDATE events SET payload_json = NULL WHERE payload_json IS NOT NULL AND received_at < ?",
+                        (cutoff,)).rowcount
+
+
+def _older_than(path: Path, days: float) -> bool:
+    try:
+        return time.time() - path.stat().st_mtime > days * 86400
+    except OSError:
+        return False
+
+
+def remove_old_files() -> None:
+    """지난 노트 자료 폴더와, 비정상 종료(재부팅, Hook timeout)로 남은 임시 파일을 지운다."""
+    home = db.home()
+    for folder in (home / "tmp").glob("note-*"):
+        if _older_than(folder, NOTE_TMP_DAYS):
+            shutil.rmtree(folder, ignore_errors=True)
+    leftovers = [*(p for p in (home / "tmp").glob("idx-*") if not p.name.startswith("idx-cache-")),
+                 *(home / "spool").rglob("*.tmp")]
+    for path in leftovers:
+        if _older_than(path, LEFTOVER_DAYS):
+            path.unlink(missing_ok=True)
 
 
 def _fail(provider: str, path: Path) -> None:

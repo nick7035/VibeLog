@@ -1,5 +1,5 @@
 """vibelog 명령 (typer). M1: add, pause, resume, install-hooks, doctor. M2: doctor에 스냅샷 상태. M3: note, sessions.
-M4: notion-setup, sync, doctor에 Notion 상태."""
+M4: notion-setup, sync, doctor에 Notion 상태. M5: move, forget, export."""
 
 from __future__ import annotations
 
@@ -11,8 +11,10 @@ import subprocess
 import sqlite3
 import sys
 import time
+from datetime import datetime
 from pathlib import Path
 from typing import Optional
+from xml.sax.saxutils import escape
 
 import typer
 
@@ -94,6 +96,25 @@ def add(path: Path = typer.Argument(..., help="수집할 프로젝트 폴더")) 
         db.write_registry(conn)
     note = "" if fingerprint else " (Git 커밋 없음: 코드 근거 제한)"
     typer.echo(f"등록했습니다: {root.name} ({root}){note}")
+
+
+@app.command()
+def move(old: str = typer.Argument(..., help="등록된 이전 경로"), new: Path = typer.Argument(..., help="옮긴 폴더")) -> None:
+    """프로젝트 폴더를 옮겼다고 알린다. Git이 아닌 폴더처럼 `add`가 알아보지 못할 때 쓴다."""
+    if not new.is_dir():
+        _fail(f"폴더가 없습니다: {new}")
+    root = new.resolve()
+    with db.open_db() as conn:
+        rows = conn.execute("SELECT * FROM projects").fetchall()
+        project = next((r for r in rows if _same(r["root_path"], old)), None)
+        if project is None:
+            _fail(f"등록되지 않은 경로입니다: {old}")
+        taken = next((r for r in rows if _same(r["root_path"], root)), None)
+        if taken is not None:
+            _fail(f"이미 등록된 경로입니다: {taken['name']} ({root})")
+        conn.execute("UPDATE projects SET root_path = ? WHERE id = ?", (str(root), project["id"]))
+        db.write_registry(conn)
+    typer.echo(f"연결했습니다: {project['name']} → {root}")
 
 
 def _set_capture(project: Optional[str], enabled: bool) -> None:
@@ -228,6 +249,82 @@ def sessions(limit: int = typer.Option(15, "--limit", help="보여줄 세션 수
                    f"노트 {r['note']:<7} {r['question']}")
 
 
+# ---------- 데이터 정리 ----------
+
+def _trash_notes(conn: sqlite3.Connection, notes: list[sqlite3.Row]) -> None:
+    """노트를 하나씩 Notion 휴지통으로 보내고 지운다. 실패하면 멈춘다.
+
+    로컬을 먼저 지우면 페이지 ID를 잃어 Notion에 내용이 영영 남는다. 이미 끝낸 노트는 지워져 있으므로 다시 실행하면 이어진다.
+    """
+    from vibelog import notion
+
+    pages = [n for n in notes if n["notion_page_id"]]
+    online = bool(pages) and notion.configured()
+    if pages and not online:
+        typer.echo(f"[!!] Notion 설정이 없어 페이지 {len(pages)}개는 Notion에 그대로 남습니다.")
+    api = notion.client() if online else None
+    for note in notes:
+        if online and note["notion_page_id"]:
+            notion.trash_page(api, note["notion_page_id"])
+        with conn:
+            db.delete_note(conn, note["id"])
+
+
+@app.command()
+def forget(
+    session: str = typer.Option(..., "--session", help="세션 id (앞부분만 써도 됨)"),
+    yes: bool = typer.Option(False, "--yes", "-y", help="확인을 묻지 않는다"),
+) -> None:
+    """세션을 DB와 스풀에서 지우고, 그 내용이 들어간 노트를 지운다 (Notion 페이지는 휴지통으로). 되돌릴 수 없다."""
+    from vibelog import ingest
+    from vibelog import note as note_mod
+    from vibelog import notion
+
+    ingest.run_once()  # 스풀에만 있는 이벤트도 지울 수 있게 먼저 DB로 옮긴다
+    with db.open_db() as conn:
+        conn.execute("PRAGMA secure_delete = ON")  # 지운 내용이 DB 파일의 빈 페이지에 남지 않게
+        try:
+            row = note_mod.find_session(conn, session)
+        except note_mod.ScopeError as e:
+            _fail(str(e))
+        label = row["external_session_id"][:8]
+        turns = conn.execute("SELECT COUNT(*) FROM turns WHERE session_id = ?", (row["id"],)).fetchone()[0]
+        notes = db.session_notes(conn, row["id"])
+        typer.echo(f"세션 {label}: 턴 {turns}개, 노트 {len(notes)}개를 지웁니다.")
+        for n in notes:
+            mixed = json.loads(n["scope_json"])["kind"] != "session"
+            typer.echo(f"  노트 {n['id']}" + (" (다른 세션의 내용이 섞여 있어도 통째로 지움)" if mixed else ""))
+        if row["status"] == "active":
+            typer.echo("[!!] 진행 중인 세션입니다. 이후 이벤트는 새로 수집됩니다.")
+        if not yes and not typer.confirm("되돌릴 수 없습니다. 지울까요?", default=False):
+            typer.echo("취소했습니다.")
+            return
+        try:
+            _trash_notes(conn, notes)
+        except notion.NotionError as e:
+            _fail(f"Notion 페이지를 휴지통으로 보내지 못해 세션을 지우지 않았습니다: {e}\n연결을 확인하고 다시 실행하세요.")
+        with conn:
+            db.delete_session(conn, row["id"])
+        spooled = db.delete_spool(row["external_session_id"])
+        conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")  # WAL에 남은 사본도 비운다
+    typer.echo(f"지웠습니다: 세션 {label}, 노트 {len(notes)}개, 스풀 파일 {spooled}개")
+
+
+@app.command()
+def export(output: Optional[Path] = typer.Option(None, "--output", "-o", help="저장할 파일. 기본: 데이터 폴더의 exports")) -> None:
+    """모든 데이터를 JSON 파일 하나로 내보낸다."""
+    from vibelog import ingest
+
+    ingest.run_once()
+    # 기본 위치가 현재 폴더면 리포 안에 생겨 다음 스냅샷에 들어간다
+    path = output or db.home() / "exports" / f"vibelog-export-{datetime.now():%Y%m%d-%H%M%S}.json"
+    with db.open_db() as conn:
+        data = db.export_data(conn)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    _write_json_atomic(path, data)
+    typer.echo(f"내보냈습니다: {path} (세션 {len(data['sessions'])}, 턴 {len(data['turns'])}, 노트 {len(data['notes'])})")
+
+
 # ---------- install-hooks ----------
 
 HOOK_EVENTS = ("SessionStart", "UserPromptSubmit", "PostToolUse", "PostToolUseFailure", "Stop", "SessionEnd")
@@ -289,13 +386,61 @@ def _write_json_atomic(path: Path, data: dict) -> None:
     os.replace(tmp, path)
 
 
+def task_xml(command: str) -> str:
+    """워커 작업 정의. `schtasks /SC MINUTE`로 만들면 배터리에서 멈추고 놓친 실행을 건너뛰어서 XML로 등록한다.
+
+    - 배터리 설정 끔: 노트북을 뽑아도 수집이 처리된다.
+    - StartWhenAvailable: 재부팅·절전으로 놓친 실행을 바로 따라잡는다.
+    - ExecutionTimeLimit: 멈춘 워커가 IgnoreNew 때문에 다음 실행을 기본값 72시간 동안 막지 않게 한다.
+    - InteractiveToken: 내 로그온 세션에서 돌며 관리자 권한이 필요 없다 (PRD 4장).
+    """
+    exe, _, args = command.partition(" -m ")
+    user = f"{os.environ.get('USERDOMAIN', '')}\\{os.environ.get('USERNAME', '')}"
+    return f"""<?xml version="1.0" encoding="UTF-16"?>
+<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+  <Triggers>
+    <TimeTrigger>
+      <StartBoundary>{datetime.now():%Y-%m-%dT%H:%M:00}</StartBoundary>
+      <Repetition><Interval>PT1M</Interval></Repetition>
+    </TimeTrigger>
+  </Triggers>
+  <Principals>
+    <Principal id="Author">
+      <UserId>{escape(user)}</UserId>
+      <LogonType>InteractiveToken</LogonType>
+      <RunLevel>LeastPrivilege</RunLevel>
+    </Principal>
+  </Principals>
+  <Settings>
+    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
+    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+    <StartWhenAvailable>true</StartWhenAvailable>
+    <ExecutionTimeLimit>PT10M</ExecutionTimeLimit>
+  </Settings>
+  <Actions Context="Author">
+    <Exec>
+      <Command>{escape(exe.strip('"'))}</Command>
+      <Arguments>-m {escape(args)}</Arguments>
+    </Exec>
+  </Actions>
+</Task>
+"""
+
+
 def scheduler_install(command: str) -> bool:
     """1분마다 워커(ingest 1회)를 실행하는 작업을 등록하고 지금 한 번 시작한다.
     ONLOGON 트리거는 관리자 권한이 필요해서 쓰지 않는다 (PRD 4장)."""
-    created = subprocess.run(
-        ["schtasks", "/Create", "/TN", TASK_NAME, "/SC", "MINUTE", "/MO", "1", "/F", "/TR", command],
-        shell=False, capture_output=True, text=True,
-    )
+    definition = db.home() / "tmp" / "task.xml"
+    definition.parent.mkdir(parents=True, exist_ok=True)
+    definition.write_text(task_xml(command), encoding="utf-16")
+    try:
+        created = subprocess.run(
+            ["schtasks", "/Create", "/TN", TASK_NAME, "/XML", str(definition), "/F"],
+            shell=False, capture_output=True, text=True,
+        )
+    finally:
+        definition.unlink(missing_ok=True)
     if created.returncode != 0:
         typer.echo(f"[!!] 작업 스케줄러 등록 실패: {(created.stderr or created.stdout).strip()}", err=True)
         return False

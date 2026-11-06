@@ -179,6 +179,9 @@ class FakeNotion:
         if page["in_trash"]:
             return self._bad("Can't edit page that is in trash")
         assert "archived" not in body, "2026-03-11: in_trash를 쓴다"
+        if "in_trash" in body:
+            page["in_trash"] = body["in_trash"]
+            return self._ok(page)
         schema = self.sources[page["source"]]["properties"]
         assert set(body["properties"]) <= set(schema)
         page["properties"].update({k: self._prop(v) for k, v in body["properties"].items()})

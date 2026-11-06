@@ -57,7 +57,6 @@ TEST_COMMAND = re.compile(
     r"|go\s+test|cargo\s+test|dotnet\s+test|mvnw?\b[^\n]*\btest|gradlew?\b[^\n]*\btest)\b")
 # 종료 코드 0이어도(파이프로 tail 등) 출력에 실패 요약이 있으면 실패로 본다
 TEST_FAILED = re.compile(r"(?i)\b[1-9]\d*\s+(?:failed|errors?)\b")
-_PATH_TOKEN = re.compile(r"[^\s'\"`;|&<>()=]+")
 
 ATTRIBUTION = {"observed": "AI가 수정", "correlated": "이 작업 중 변경", "uncertain": "관련 추정", "user": "사용자 수정"}
 
@@ -134,15 +133,21 @@ def plan_default(conn, today: date | None = None) -> tuple[list[Plan], list[str]
     return plans, skipped
 
 
-def plan_session(conn, ident: str) -> Plan:
+def find_session(conn, ident: str) -> sqlite3.Row:
+    """세션 id 또는 외부 세션 id의 앞부분으로 세션 하나를 찾는다."""
+    prefix = ident.replace("%", "").replace("_", "")
     rows = conn.execute("SELECT * FROM sessions WHERE id = ? OR external_session_id LIKE ? ORDER BY started_at",
-                        (ident, ident.replace("%", "") + "%")).fetchall()
+                        (ident, prefix + "%")).fetchall() if prefix else []
     if not rows:
         raise ScopeError(f"세션을 찾을 수 없습니다: {ident}")
     if len(rows) > 1:
         raise ScopeError(f"'{ident}'로 시작하는 세션이 여러 개입니다: "
                          + ", ".join(r["external_session_id"][:12] for r in rows))
-    s = rows[0]
+    return rows[0]
+
+
+def plan_session(conn, ident: str) -> Plan:
+    s = find_session(conn, ident)
     turns = _session_turns(conn, s["id"])
     if not turns:
         raise ScopeError(f"세션 {s['external_session_id'][:8]}에 턴이 없습니다.")
@@ -314,14 +319,6 @@ def _stat(patch: str | None) -> tuple[int, int]:
     return added, removed
 
 
-def _mentions_excluded(command: str, root: str, extra: list[str]) -> bool:
-    """명령에 제외 경로(.env, 키 파일 등)로 보이는 인자가 있으면 True. 그 명령의 출력은 자료에 넣지 않는다."""
-    for token in _PATH_TOKEN.findall(command):
-        if any(c in token for c in "./\\") and redact.is_excluded(token, root, extra):
-            return True
-    return False
-
-
 def scope_text(conn, scope: dict) -> str:
     if scope["kind"] == "session":
         row = conn.execute("SELECT external_session_id FROM sessions WHERE id = ?", (scope["session_id"],)).fetchone()
@@ -386,7 +383,8 @@ def gather(conn, project: sqlite3.Row, scope: dict) -> Material:
                     output = "\n".join(str(response.get(k) or "") for k in ("stdout", "stderr")).strip()
                 else:
                     output = str(response or "")
-                is_test = bool(TEST_COMMAND.search(command))
+                # Hook이 출력을 지운 명령은 결과를 알 수 없다 → 실패가 아니면 테스트 로그로 세지 않는다 (검증을 지어내지 않음)
+                is_test = bool(TEST_COMMAND.search(command)) and (failed or output != redact.EXCLUDED)
                 if is_test and TEST_FAILED.search(output):
                     failed = True
                 status = "실패" if failed else "성공"
@@ -395,7 +393,7 @@ def gather(conn, project: sqlite3.Row, scope: dict) -> Material:
                 if is_test:
                     tests.append(label)
                 out += ["", f"[{label}] 명령 · {'테스트 · ' if is_test else ''}{status}", _fence(command, "shell")]
-                if _mentions_excluded(command, root, extra):
+                if redact.mentions_excluded(command, root, root, extra):
                     out.append("(출력 생략: 제외 경로를 다룬 명령)")
                 elif output:
                     out.append(_fence(_clip(output, MAX_TEST_OUTPUT if is_test else MAX_OUTPUT)))

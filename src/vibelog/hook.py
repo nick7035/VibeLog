@@ -59,15 +59,30 @@ SECRET_PATTERNS = [
     re.compile(r"\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{36,}\b"),               # GitHub
     re.compile(r"\bgithub_pat_[A-Za-z0-9_]{22,}\b"),
     re.compile(r"\b(?:secret|ntn)_[A-Za-z0-9]{40,}\b"),                        # Notion
+    re.compile(r"\beyJ[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]*"),  # JWT
+    re.compile(r"(?i)(?<=\bbearer )[A-Za-z0-9\-._~+/]{16,}=*"),                # Authorization: Bearer ...
+    re.compile(r"(?<=://)[^\s:/@'\"]+:[^\s/@'\"]+(?=@)"),                      # scheme://user:pass@host
 ]
-# password=..., secret: ... 형태의 할당: 이름은 남기고 값만 가린다
+# 값이 비밀인 이름. token은 코드에 흔해서(token = get_token()) 환경 변수처럼 대문자로 쓴 것만 본다
+_SECRET_NAME = (r"(?:password|passwd|secret|private[_\-]?key|api[_\-]?key|"
+                r"(?:access|auth|refresh)[_\-]?token)")
+# password=..., secret: ... 형태의 할당: 이름은 남기고 값만 가린다.
+# 이름 앞부분은 패턴에 넣지 않는다. `[\w.\-]*`로 시작하면 "a.a.a…" 입력에서 시간이 제곱으로 늘어 Hook timeout을 넘긴다
 ASSIGNMENT = re.compile(
-    r"(?i)(\b[\w.\-]*(?:password|passwd|pwd|secret|api[_\-]?key|access[_\-]?token|auth[_\-]?token)"
-    r"[\"']?\s*[=:](?!=)\s*)(\"[^\"\n]+\"|'[^'\n]+'|[^\s,;&\"'`}\])]+)"
+    r"((?i:" + _SECRET_NAME + r"|pwd)[\w.\-]{0,40}|TOKEN[A-Z0-9_]{0,40})"
+    r"(\\?[\"']?\s*[=:](?!=)\s*)"
+    r"(?![\[({]|[\w.]+\()"  # SECRET_PATTERNS = [ ..., _TOKEN = re.compile(...) 같은 코드는 값이 아니다
+    r"(\\?\"[^\"\n]+\"|\\?'[^'\n]+'|[^\s,;&\"'`}\])]+)"
 )
-# 고엔트로피 후보: 구분자(_ - / .) 없는 32자 이상 덩어리. 경로·식별자·hex 해시는 걸리지 않게 한다
+SENSITIVE_KEY = re.compile(r"(?i)" + _SECRET_NAME)  # dict 키가 이 이름이면 값은 할당 형태가 아니어도 가린다
+# 고엔트로피 후보: 구분자(_ - / .) 없는 32자 이상 덩어리. 경로·식별자·hex 해시는 걸리지 않게 한다.
+# _와 -를 넣으면 fixture 파일 이름(PostToolUse_Bash_20261104T155827_976661) 같은 것이 걸린다 (실제 DB에서 확인)
 HIGH_ENTROPY = re.compile(r"(?<![A-Za-z0-9+=])[A-Za-z0-9+=]{32,}(?![A-Za-z0-9+=])")
 ENTROPY_MIN = 4.3
+
+# 명령에서 경로로 볼 토큰, Grep 결과 줄 맨 앞의 파일 경로
+_PATH_TOKEN = re.compile(r"[^\s'\"`;|&<>()=]+")
+_GREP_PATH = re.compile(r"(?:[A-Za-z]:)?[^:\n]+(?=:)")
 
 _CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
 
@@ -169,21 +184,60 @@ def is_excluded(path, root, extra):
     return False
 
 
+def mentions_excluded(command, base, root, extra):
+    """명령에 제외 경로(.env, 키 파일 등)로 보이는 인자가 있으면 True. base는 상대 경로의 기준 폴더."""
+    for token in _PATH_TOKEN.findall(command):
+        if ("://" not in token and any(c in token for c in "./\\")
+                and is_excluded(os.path.join(base, token), root, extra)):
+            return True
+    return False
+
+
+def _drop_output(payload):
+    for key in ("tool_response", "error"):  # 실패 이벤트는 출력이 error에 온다
+        if key in payload:
+            payload[key] = EXCLUDED
+
+
+def _drop_grep_lines(payload, cwd, root, extra):
+    """Grep 결과에서 제외 경로 파일의 줄을 뺀다 (`.env:3:KEY=값`)."""
+    response = payload.get("tool_response")
+    content = response.get("content") if isinstance(response, dict) else None
+    if not isinstance(content, str):
+        return
+
+    def excluded(line):
+        path = _GREP_PATH.match(line)
+        return path is not None and is_excluded(os.path.join(cwd, path.group(0)), root, extra)
+
+    response["content"] = "\n".join(line for line in content.split("\n") if not excluded(line))
+
+
 def strip_excluded(payload, root):
-    """제외 경로 파일을 다룬 도구 이벤트는 경로만 남기고 입력·출력 내용을 지운다."""
+    """제외 경로 파일을 다룬 도구 이벤트에서 그 내용을 지운다. 경로와 명령 첫 줄은 남긴다."""
     tool_input = payload.get("tool_input")
     if not isinstance(tool_input, dict):
         return payload
-    paths = [tool_input[k] for k in PATH_KEYS if isinstance(tool_input.get(k), str)]
-    if not paths:
-        return payload
     extra = load_ignore(root)
     cwd = payload.get("cwd") or root
-    if any(is_excluded(os.path.join(cwd, p), root, extra) for p in paths):
+
+    command = tool_input.get("command")
+    if isinstance(command, str):
+        if mentions_excluded(command, cwd, root, extra):
+            _drop_output(payload)
+            first, newline, _ = command.partition("\n")  # 둘째 줄부터는 heredoc 본문일 수 있다
+            if newline:
+                tool_input["command"] = f"{first} {EXCLUDED}"
+        return payload
+
+    paths = [tool_input[k] for k in PATH_KEYS if isinstance(tool_input.get(k), str)]
+    targets = paths + ([tool_input["glob"]] if isinstance(tool_input.get("glob"), str) else [])
+    if any(is_excluded(os.path.join(cwd, p), root, extra) for p in targets):
         payload["tool_input"] = {k: tool_input[k] for k in PATH_KEYS if k in tool_input}
         payload["tool_input"]["_vibelog"] = "excluded"
-        if "tool_response" in payload:
-            payload["tool_response"] = EXCLUDED
+        _drop_output(payload)
+    elif payload.get("tool_name") == "Grep":
+        _drop_grep_lines(payload, cwd, root, extra)
     return payload
 
 
@@ -208,7 +262,7 @@ def _high_entropy(match):
 def mask_text(text):
     for pattern in SECRET_PATTERNS:
         text = pattern.sub(REDACTED, text)
-    text = ASSIGNMENT.sub(lambda m: m.group(1) + REDACTED, text)
+    text = ASSIGNMENT.sub(lambda m: m.group(1) + m.group(2) + REDACTED, text)
     text = HIGH_ENTROPY.sub(_high_entropy, text)
     if len(text) > MAX_FIELD_CHARS:
         text = text[:MAX_FIELD_CHARS] + f"…[TRUNCATED {len(text) - MAX_FIELD_CHARS} chars]"
@@ -217,12 +271,17 @@ def mask_text(text):
 
 def mask(value, key=None):
     if isinstance(value, dict):
-        return {k: (v if k in STRUCTURAL_KEYS else mask(v, k)) for k, v in value.items()}
+        return {k: mask(v, k) for k, v in value.items()}
     if isinstance(value, list):
         return [mask(v, key) for v in value]
     if isinstance(value, str):
-        return mask_text(value)
+        return REDACTED if key and SENSITIVE_KEY.search(key) else mask_text(value)
     return value
+
+
+def mask_payload(payload):
+    """Hook 입력 전체를 마스킹한다. 식별 필드는 최상위에서만 그대로 둔다 (tool_input 안의 "source"는 내용이다)."""
+    return {k: (v if k in STRUCTURAL_KEYS else mask(v, k)) for k, v in payload.items()}
 
 
 # ---------- 스풀 ----------
@@ -263,7 +322,7 @@ def main(argv, raw):
     if not project.get("capture_enabled", True):
         return
 
-    payload = mask(strip_excluded(payload, project["root_path"]))
+    payload = mask_payload(strip_excluded(payload, project["root_path"]))
     ulid = new_ulid()
     record = {
         "v": 1,

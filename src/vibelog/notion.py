@@ -61,9 +61,10 @@ _INLINE = re.compile(r"(`[^`]+`|\*\(추론\)\*)")
 class NotionError(RuntimeError):
     """fatal이면 다음 노트를 시도해도 소용없다 (인터넷 끊김, 토큰 오류, 재시도 소진)."""
 
-    def __init__(self, message: str, fatal: bool = False):
+    def __init__(self, message: str, fatal: bool = False, status: int | None = None):
         super().__init__(message)
         self.fatal = fatal
+        self.status = status
 
 
 # ---------- 설정 ----------
@@ -151,7 +152,7 @@ class Client:
                 if status in (429, 529) and "public_api_request_blocked" not in error:
                     wait = int(response.headers.get("Retry-After") or backoff)
                 elif not (status >= 500 and repeatable):
-                    raise NotionError(error, fatal=status == 401)
+                    raise NotionError(error, fatal=status == 401, status=status)
             if attempt < self.retries:
                 _sleep(wait)
                 backoff *= 2
@@ -444,6 +445,18 @@ def publish(conn: sqlite3.Connection, api: Client, config: dict, row: sqlite3.Ro
     _touch_project(conn, api, project["id"], project_page)
     _mark_synced(conn, row)
     return True
+
+
+def trash_page(api: Client, page_id: str) -> None:
+    """페이지를 휴지통으로 보낸다. 이미 휴지통에 있거나 없어진 페이지면 할 일이 없다."""
+    try:
+        if api.request("GET", f"/pages/{page_id}")["in_trash"]:
+            return
+    except NotionError as e:
+        if e.status == 404:
+            return
+        raise
+    api.request("PATCH", f"/pages/{page_id}", {"in_trash": True}, repeatable=True)
 
 
 def _pending(conn: sqlite3.Connection) -> list[sqlite3.Row]:
