@@ -41,6 +41,12 @@ class KeyCode(Claim):
     explanation: str
 
 
+class Decision(Claim):
+    decision: str = Field(description="무엇을 하기로 했나")
+    reason: str = Field(description="왜 그렇게 정했나")
+    rejected: str = Field(default="", description="버린 대안 (자료에 없으면 빈 문자열)")
+
+
 class Mistake(Claim):
     attempt: str = Field(description="시도한 것")
     failure: str = Field(description="무엇이 실패했나")
@@ -52,43 +58,33 @@ class Verification(Claim):
     detail: str
 
 
-class Concept(_Model):
-    name: str
-    definition: str = Field(description="한 줄 정의")
-    difficulty: Literal["입문", "중급", "고급"]
-
-
-class QuizItem(_Model):
-    question: str
-    answer: str = Field(description="모범 답")
-
-
 class Note(_Model):
     title: str
     goal: Statement
     summary: Statement
+    timeline: list[Statement] = Field(description="작업 흐름: 시간순 단계")
     changes: list[Change]
     architecture: Statement = Field(description="구조와 데이터 흐름")
     key_code: list[KeyCode]
-    rationale: Statement = Field(description="왜 이 구조인가")
+    decisions: list[Decision] = Field(description="결정과 이유")
     mistakes: list[Mistake] = Field(description="시도와 실패")
     verification: Verification
-    concepts: list[Concept]
-    quiz: list[QuizItem]
+    next_steps: list[Statement] = Field(description="남은 일")
 
     def claims(self) -> Iterator[tuple[str, Claim]]:
         """(필드 경로, 주장)을 노트 순서대로."""
         for name in ("goal", "summary"):
             yield name, getattr(self, name)
-        for i, c in enumerate(self.changes):
-            yield f"changes[{i}]", c
+        for field in ("timeline", "changes"):
+            for i, c in enumerate(getattr(self, field)):
+                yield f"{field}[{i}]", c
         yield "architecture", self.architecture
-        for i, c in enumerate(self.key_code):
-            yield f"key_code[{i}]", c
-        yield "rationale", self.rationale
-        for i, c in enumerate(self.mistakes):
-            yield f"mistakes[{i}]", c
+        for field in ("key_code", "decisions", "mistakes"):
+            for i, c in enumerate(getattr(self, field)):
+                yield f"{field}[{i}]", c
         yield "verification", self.verification
+        for i, c in enumerate(self.next_steps):
+            yield f"next_steps[{i}]", c
 
 
 def prompt_schema() -> dict:

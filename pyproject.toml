@@ -1,7 +1,7 @@
 [project]
 name = "vibelog"
 version = "0.1.0"
-description = "Claude Code·Codex CLI 작업을 Hook으로 수집해 근거 있는 학습 노트를 Notion에 만드는 개인용 도구"
+description = "Claude Code·Codex CLI 작업을 Hook으로 수집해 근거 있는 개발 기록을 Notion에 만드는 개인용 도구"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [

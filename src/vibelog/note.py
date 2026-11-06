@@ -564,6 +564,12 @@ def render(note: Note, material: Material, note_id: str, project_name: str) -> s
     out += ["- (없음)"] if not material.questions else []
     out.append("")
 
+    out += ["### 작업 흐름", ""]
+    for i, step in enumerate(note.timeline, 1):
+        out.append(f"{i}. {step.text}{_refs(step)}")
+    out += ["- (없음)"] if not note.timeline else []
+    out.append("")
+
     out += ["### 변경 파일", ""]
     for c in note.changes:
         out += [f"- **`{c.file}`** — {c.what}{_refs(c)}", f"  - 왜: {c.why}"]
@@ -578,7 +584,13 @@ def render(note: Note, material: Material, note_id: str, project_name: str) -> s
     if not note.key_code:
         out += ["- (없음)", ""]
 
-    out += ["### 왜 이 구조인가", "", note.rationale.text + _refs(note.rationale), ""]
+    out += ["### 결정과 이유", ""]
+    for d in note.decisions:
+        out += [f"- **{d.decision}**{_refs(d)}", f"  - 이유: {d.reason}"]
+        if d.rejected:
+            out.append(f"  - 버린 대안: {d.rejected}")
+    out += ["- (없음)"] if not note.decisions else []
+    out.append("")
 
     out += ["### 시도와 실패", ""]
     for m in note.mistakes:
@@ -591,14 +603,8 @@ def render(note: Note, material: Material, note_id: str, project_name: str) -> s
     v = note.verification
     out += ["### 검증", "", f"**{v.status}** — {v.detail}{_refs(v)}", ""]
 
-    out += ["### 배운 개념", ""]
-    out += [f"- **{c.name}** ({c.difficulty}): {c.definition}" for c in note.concepts] or ["- (없음)"]
-    out.append("")
-
-    out += ["### 자기 점검 질문", ""]
-    for i, q in enumerate(note.quiz, 1):
-        out += [f"{i}. {q.question}", f"   - 모범 답: {q.answer}"]
-    out += ["- (없음)"] if not note.quiz else []
+    out += ["### 남은 일", ""]
+    out += [f"- {s.text}{_refs(s)}" for s in note.next_steps] or ["- (없음)"]
     out.append("")
 
     out += ["### 근거 목록", ""]
@@ -613,7 +619,7 @@ def notes_dir() -> Path:
 
 
 def _claim_text(claim: Claim) -> str:
-    for attr in ("text", "what", "explanation", "failure", "detail"):
+    for attr in ("text", "what", "decision", "explanation", "failure", "detail"):
         value = getattr(claim, attr, None)
         if isinstance(value, str):
             return value

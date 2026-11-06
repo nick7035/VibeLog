@@ -33,8 +33,8 @@ Q_STOP = "Stop_none_20261104T161236_659248.json"
 Q_END = "SessionEnd_none_20261104T161240_728370.json"
 FAIL_BASH = "PostToolUseFailure_Bash_20261104T161858_300125.json"
 
-SECTIONS = ["## 내 메모", "### 요약", "### 내가 한 질문", "### 변경 파일", "### 구조와 데이터 흐름", "### 핵심 코드",
-            "### 왜 이 구조인가", "### 시도와 실패", "### 검증", "### 배운 개념", "### 자기 점검 질문", "### 근거 목록"]
+SECTIONS = ["## 내 메모", "### 요약", "### 내가 한 질문", "### 작업 흐름", "### 변경 파일", "### 구조와 데이터 흐름",
+            "### 핵심 코드", "### 결정과 이유", "### 시도와 실패", "### 검증", "### 남은 일", "### 근거 목록"]
 
 
 # ---------- 가짜 claude -p ----------
@@ -72,14 +72,16 @@ def note_json(prompt: str, **overrides) -> dict:
         "title": "PRD를 docs로 옮기고 단계 갱신",
         "goal": {"text": "PRD 위치 정리", "evidence_refs": [question]},
         "summary": {"text": "PRD를 옮기고 CLAUDE.md를 고쳤다", "evidence_refs": [question, *files[:1]]},
+        "timeline": [{"text": "PRD를 docs/로 옮겼다", "evidence_refs": [question]},
+                     {"text": "CLAUDE.md 단계를 고쳤다", "evidence_refs": files[:1]}],
         "changes": [{"file": "CLAUDE.md", "what": "현재 단계 문장 수정", "why": "M0 착수", "evidence_refs": files[:1]}],
         "architecture": {"text": "문서는 docs/ 아래에 둔다", "evidence_refs": files[:1]},
         "key_code": [],
-        "rationale": {"text": "기준 문서를 한곳에 모은다", "evidence_refs": [question]},
+        "decisions": [{"decision": "기준 문서를 docs/에 둔다", "reason": "문서를 한곳에 모은다",
+                       "rejected": "루트에 그대로 둔다", "evidence_refs": [question]}],
         "mistakes": [],
         "verification": {"status": "미실행", "detail": "테스트 없음", "evidence_refs": []},
-        "concepts": [{"name": "단일 기준 문서", "definition": "요구사항의 원본을 하나로 둔다", "difficulty": "입문"}],
-        "quiz": [{"question": "PRD는 어디에 있나?", "answer": "docs/PRD.md"}],
+        "next_steps": [{"text": "docx 원본 위치 정리", "evidence_refs": [question]}],
     }
     body.update(overrides)
     return body
@@ -238,7 +240,7 @@ def test_claims_without_valid_evidence_are_marked_inferred(home, tmp_path, monke
         return note_json(
             prompt,
             architecture={"text": "근거 없이 한 설명", "evidence_refs": []},
-            rationale={"text": "없는 ID를 단 설명", "evidence_refs": ["E999", question]},
+            decisions=[{"decision": "없는 ID를 단 결정", "reason": "이유", "rejected": "", "evidence_refs": ["E999", question]}],
             mistakes=[{"attempt": "시도", "failure": "실패", "resolution": "", "evidence_refs": ["F77"]}],
         )
 
@@ -249,13 +251,43 @@ def test_claims_without_valid_evidence_are_marked_inferred(home, tmp_path, monke
     assert note["goal"]["inferred"] is False and note["goal"]["evidence_refs"]
     assert note["changes"][0]["inferred"] is False
     assert note["architecture"]["inferred"] is True
-    assert note["rationale"]["inferred"] is True
-    assert "E999" not in note["rationale"]["evidence_refs"]
+    assert note["decisions"][0]["inferred"] is True
+    assert "E999" not in note["decisions"][0]["evidence_refs"]
     assert note["mistakes"][0]["inferred"] is True and note["mistakes"][0]["evidence_refs"] == []
 
     md = markdown(home, only_note(home)["id"])
     assert md.count("(추론)") == 3
     assert "E999" not in md and "F77" not in md
+
+
+# PRD 12: 노트에 작업 흐름, 결정과 이유, 남은 일이 들어가고, 근거 없는 결정도 "추론"으로 표시된다.
+
+def test_note_documents_timeline_decisions_and_next_steps(home, tmp_path, monkeypatch, note_mod):
+    t1_session(tmp_path)
+
+    def output(prompt):
+        files = ids(prompt, r"\[(F\d+)\]")
+        return note_json(prompt, decisions=[
+            {"decision": "근거 있는 결정", "reason": "기록에 있다", "rejected": "버린 대안", "evidence_refs": files[:1]},
+            {"decision": "근거 없는 결정", "reason": "추측이다", "rejected": "", "evidence_refs": []},
+        ])
+
+    use_claude(monkeypatch, note_mod, output)
+    cli("note")
+
+    data = body(home)["note"]
+    assert [d["inferred"] for d in data["decisions"]] == [False, True]
+    assert data["timeline"][0]["inferred"] is False and data["next_steps"][0]["inferred"] is False
+    assert "concepts" not in data and "quiz" not in data and "rationale" not in data
+
+    md = markdown(home, only_note(home)["id"])
+    timeline = md.split("### 작업 흐름")[1].split("###")[0]
+    assert timeline.index("PRD를 docs/로 옮겼다") < timeline.index("CLAUDE.md 단계를 고쳤다")
+    decisions = md.split("### 결정과 이유")[1].split("###")[0]
+    assert "근거 있는 결정" in decisions and "버린 대안" in decisions
+    assert decisions.split("근거 없는 결정")[1].splitlines()[0].count("(추론)") == 1
+    assert "docx 원본 위치 정리" in md.split("### 남은 일")[1].split("###")[0]
+    assert "배운 개념" not in md and "자기 점검" not in md
 
 
 # PRD 12: AI가 "테스트 통과"라고 써도 테스트 로그가 없으면 verification=미실행이다.

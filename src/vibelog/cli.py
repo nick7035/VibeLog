@@ -17,7 +17,7 @@ import typer
 
 from vibelog import db
 
-app = typer.Typer(no_args_is_help=True, add_completion=False, help="VibeLog: AI 코딩 작업을 근거 있는 학습 노트로")
+app = typer.Typer(no_args_is_help=True, add_completion=False, help="VibeLog: AI 코딩 작업을 근거 있는 개발 기록으로")
 
 
 def _fail(message: str) -> None:
@@ -136,7 +136,7 @@ def note(
     commit: Optional[str] = typer.Option(None, "--commit", help="커밋 sha. 현재 폴더의 프로젝트에서 찾는다"),
     since: Optional[str] = typer.Option(None, "--since", help="최근 기간 (예: 30m, 2h, 1d)"),
 ) -> None:
-    """작업 단위 학습 노트를 만든다 (claude -p). 기본: 오늘 끝난 세션 중 노트가 없는 것."""
+    """작업 단위 개발 기록 노트를 만든다 (claude -p). 기본: 오늘 끝난 세션 중 노트가 없는 것."""
     from vibelog import note as note_mod
 
     if sum(x is not None for x in (session, commit, since)) > 1:
