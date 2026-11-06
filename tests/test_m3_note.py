@@ -540,3 +540,40 @@ def test_since_scope_makes_note_from_recent_turns(home, tmp_path, monkeypatch, n
     row = only_note(home)
     assert json.loads(row["scope_json"])["kind"] == "since"
     assert row["status"] == "draft"
+
+
+# vibelog sessions: 노트를 만들 세션을 고를 수 있게 보여준다
+
+START_ONLY = "SessionStart_none_20261104T161144_627062.json"  # 세션 27978184: 턴 없이 시작만 함
+
+
+def session_line(output: str, prefix: str) -> str:
+    return next(line for line in output.splitlines() if line.startswith(prefix))
+
+
+def test_sessions_lists_recent_sessions_with_counts_and_note_status(home, tmp_path, monkeypatch, note_mod):
+    proj = t1_session(tmp_path)
+    for name in (Q_UPS, Q_STOP, Q_END):
+        hook(name, proj)
+    hook(START_ONLY, proj)
+    use_claude(monkeypatch, note_mod, note_json)
+    cli("note")
+
+    output = cli("sessions").output
+
+    noted = session_line(output, "afa7e60d")
+    for text in ("proj", "종료", "턴 1", "변경 3", "노트 draft", "PRD를 docs/로 옮기고"):
+        assert text in noted, noted
+    asked = session_line(output, "284662ec")
+    for text in ("턴 1", "변경 0", "노트 -", "안녕"):
+        assert text in asked, asked
+    assert "27978184" not in output  # 턴이 없는 세션은 노트를 만들 수 없으니 보여주지 않는다
+
+    # 최근 세션이 먼저, --limit으로 개수 제한
+    assert output.index("284662ec") < output.index("afa7e60d")
+    limited = cli("sessions", "--limit", "1").output
+    assert "284662ec" in limited and "afa7e60d" not in limited
+
+
+def test_sessions_says_when_empty(home):
+    assert "세션이 없습니다" in cli("sessions").output

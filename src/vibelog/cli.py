@@ -155,6 +155,21 @@ def note(
         typer.echo("만들 노트가 없습니다.")
 
 
+@app.command()
+def sessions(limit: int = typer.Option(15, "--limit", help="보여줄 세션 수")) -> None:
+    """최근 세션을 보여준다. 맨 앞 8자리를 `vibelog note --session`에 쓴다."""
+    from vibelog import note as note_mod
+
+    with db.open_db() as conn:
+        rows = note_mod.list_sessions(conn, limit)
+    if not rows:
+        typer.echo("수집된 세션이 없습니다.")
+    for r in rows:
+        state = "진행" if r["status"] == "active" else "종료"
+        typer.echo(f"{r['id']}  {r['project']:<12} {state}  {r['started']}  턴 {r['turns']:<3} 변경 {r['changes']:<3} "
+                   f"노트 {r['note']:<7} {r['question']}")
+
+
 # ---------- install-hooks ----------
 
 HOOK_EVENTS = ("SessionStart", "UserPromptSubmit", "PostToolUse", "PostToolUseFailure", "Stop", "SessionEnd")

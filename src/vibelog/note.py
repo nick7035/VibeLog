@@ -227,6 +227,27 @@ def _open_note(conn, plan: Plan) -> str:
     return note_id
 
 
+def list_sessions(conn, limit: int) -> list[dict]:
+    """최근 세션부터, 턴이 있는 것만 (턴이 없으면 노트를 만들 수 없다). `vibelog sessions`용."""
+    rows = conn.execute(
+        "SELECT s.*, p.name AS project, (SELECT COUNT(*) FROM turns t WHERE t.session_id = s.id) AS turns,"
+        " (SELECT prompt_text FROM turns t WHERE t.session_id = s.id ORDER BY ordinal LIMIT 1) AS first_prompt"
+        " FROM sessions s JOIN projects p ON p.id = s.project_id WHERE turns > 0"
+        " ORDER BY s.started_at DESC, s.id DESC LIMIT ?", (limit,)).fetchall()
+    out = []
+    for r in rows:
+        note = _note_for(conn, "session", "session_id", r["id"])
+        started = datetime.fromisoformat(r["started_at"].replace("Z", "+00:00")).astimezone()
+        out.append({
+            "id": r["external_session_id"][:8], "project": r["project"], "status": r["status"],
+            "started": started.strftime("%m-%d %H:%M"), "turns": r["turns"],
+            "changes": _ai_change_count(conn, _session_turns(conn, r["id"])),
+            "note": note["status"] if note else "-",
+            "question": " ".join((r["first_prompt"] or "").split())[:40],
+        })
+    return out
+
+
 # ---------- 자료 모으기 ----------
 
 @dataclass

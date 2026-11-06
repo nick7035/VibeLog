@@ -54,6 +54,7 @@ vibelog note                  # 오늘 끝난 세션마다 노트 1개 생성 �
 vibelog note --session <id>   # 특정 세션
 vibelog note --commit <sha>   # 커밋에 들어간 변경
 vibelog note --since 2h       # 최근 2시간
+vibelog sessions              # 최근 세션 (앞 8자리를 --session에 쓴다)
 vibelog sync                  # 승인 상태 동기화, 밀린 게시 재시도
 
 vibelog pause [프로젝트] / vibelog resume
