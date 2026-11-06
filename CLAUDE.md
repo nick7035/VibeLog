@@ -1,6 +1,6 @@
 # VibeLog
 
-Claude Code·Codex CLI 작업을 Hook으로 수집해, 실제 코드 변경을 근거로 한 학습 노트를 Notion에 만드는 개인용 도구.
+Claude Code·Codex CLI 작업을 Hook으로 수집해, 실제 코드 변경을 근거로 한 개발 기록을 Notion에 만드는 개인용 도구.
 1인 개발, Windows 11 전용. 전체 요구사항은 `docs/PRD.md`가 기준이다. 이 파일과 PRD가 충돌하면 PRD를 따르고, 나에게 알려라.
 
 ## 현재 단계

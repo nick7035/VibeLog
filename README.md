@@ -1,8 +1,8 @@
 # VibeLog
 
-Claude Code·Codex CLI 작업을 Hook으로 수집해, **실제 코드 변경을 근거로 한 학습 노트**를 Notion에 만드는 개인용 도구.
+Claude Code·Codex CLI 작업을 Hook으로 수집해, **실제 코드 변경을 근거로 한 개발 기록**를 Notion에 만드는 개인용 도구.
 
-> "내가 물어본 것 → AI가 바꾼 코드 → 검증 여부 → 배운 개념 → 복습"을 한 노트로 잇는다.
+> "내가 물어본 것 → AI가 바꾼 코드 → 결정과 이유 → 검증 여부 → 남은 일"을 한 노트로 잇는다.
 
 - 1인 개발, 개인 사용 전용 (Windows 11, Python 3.12+, Claude Code 구독)
 - 전체 요구사항: [`docs/PRD.md`](docs/PRD.md) (v1.1)
@@ -22,7 +22,7 @@ M1 완료 기준(실제 세션 하루치가 턴 단위로 DB에 쌓이고 중복
 | M1 | Claude 수집: `hook.py`, 스풀, ingest, DB, `install-hooks`, `add`, `pause`, `doctor` | 진행 중 (실사용 확인) |
 | M2 | Git 스냅샷, diff 귀속, 사용자 수정 분리 | - |
 | M3 | 노트 생성 (`claude -p`, Pydantic 검사, 로컬 Markdown) | - |
-| M4 | Notion 게시·동기화, Next Review 복습 | - |
+| M4 | Notion 게시·동기화 | - |
 | M5 | 안정화 | - |
 | P1 | Codex CLI 수집 | MVP 이후 |
 
@@ -33,8 +33,8 @@ M1 완료 기준(실제 세션 하루치가 턴 단위로 DB에 쌓이고 중복
 CLI Hook → hook.py (마스킹·Git 스냅샷) → spool/*.json → ingest 워커 → SQLite
 
 [수동 · 내가 명령할 때만 외부 전송]
-SQLite → vibelog note (claude -p) → Notion Draft → 내가 승인(Published) → 복습 뷰
-                         vibelog sync: 승인 상태·복습일을 DB에 반영
+SQLite → vibelog note (claude -p) → Notion Draft → 내가 승인(Published)
+                         vibelog sync: 승인 상태를 DB에 반영
 ```
 
 - **수집:** Hook은 표준 라이브러리만 쓰고, 어떤 오류에도 `exit 0`·stdout 무출력으로 CLI를 방해하지 않는다. 스풀에 원자적으로 쓰고 끝낸다.
@@ -54,7 +54,7 @@ vibelog note                  # 오늘 끝난 세션마다 노트 1개 생성 �
 vibelog note --session <id>   # 특정 세션
 vibelog note --commit <sha>   # 커밋에 들어간 변경
 vibelog note --since 2h       # 최근 2시간
-vibelog sync                  # 승인 상태·복습일 동기화, 밀린 게시 재시도
+vibelog sync                  # 승인 상태 동기화, 밀린 게시 재시도
 
 vibelog pause [프로젝트] / vibelog resume
 vibelog forget --session <id> # DB·스풀에서 삭제, Notion 페이지는 휴지통

@@ -1,6 +1,19 @@
-# VibeLog PRD v1.1 (1인 개발판)
+# VibeLog PRD v1.2 (1인 개발판)
 
-Nov 4, 2026 · @지욱
+Nov 6, 2026 · @지욱
+
+## v1.1 대비 변경 요약 (v1.2)
+
+v1.2는 제품의 성격을 학습 자료에서 개발 과정 기록으로 바꿉니다. 실제로 노트를 읽어 보니, 필요한 것은 복습이 아니라 내가 한 작업의 과정을 문서로 파악하는 일이었습니다. 수집, Git 귀속, 근거 검사는 그대로입니다.
+
+| 항목 | v1.1 | v1.2 | 이유 |
+| --- | --- | --- | --- |
+| 제품 성격 | 학습 노트 + 복습 | 개발 과정 기록 (독자는 나) | 지난 작업을 파악하는 것이 실제 쓰임 |
+| 노트 내용 | 배운 개념, 자기 점검 질문 | 작업 흐름, 결정과 이유, 남은 일 | 다시 시작할 때 필요한 정보 |
+| 복습 | MVP에 최소 형태 | 제거 (퀴즈·간격 반복 P1도 제거) | 범위 축소, M4가 작아짐 |
+| Notion DB | Projects, Study Notes, Concepts | Projects, Dev Notes | Concepts는 복습용이었음 |
+| 성공 지표 | 노트를 읽고 복습하는가 | 노트로 맥락을 되찾는가 | 제품 성격 변경 |
+| 노트 단위 | 세션 기본 | 세션 기본 (유지) | 기능 단위는 `--commit`, `--since`로 충분 |
 
 ## v1.0 대비 변경 요약
 
@@ -21,11 +34,11 @@ v1.1의 목표는 혼자서 주말과 저녁 시간으로 약 8주 안에 '매�
 
 ## 1. 제품 정의와 1인 개발 원칙
 
-VibeLog는 Claude Code와 Codex CLI로 한 작업을 모아, 실제 코드 변경을 근거로 한 학습 노트를 Notion에 만드는 개인용 도구입니다. 사용자도 개발자도 나 한 명입니다.
+VibeLog는 Claude Code와 Codex CLI로 한 작업을 모아, 실제 코드 변경을 근거로 한 개발 기록을 Notion에 만드는 개인용 도구입니다. 사용자도 개발자도 독자도 나 한 명입니다.
 
 **대상 환경:** Windows 11, Git 프로젝트, Python 3.12+, Claude Code 구독. 다른 OS와 타인 배포는 고려하지 않습니다.
 
-**핵심 가치:** "내가 물어본 것 → AI가 바꾼 코드 → 검증 여부 → 배운 개념 → 복습"을 한 노트로 잇습니다.
+**핵심 가치:** "내가 물어본 것 → AI가 바꾼 코드 → 결정과 이유 → 검증 여부 → 남은 일"을 한 노트로 잇습니다.
 
 **1인 개발 원칙**
 
@@ -37,25 +50,25 @@ VibeLog는 Claude Code와 Codex CLI로 한 작업을 모아, 실제 코드 변�
 
 ## 2. 문제와 성공 기준
 
-MVP의 성공은 "8주 뒤에도 내가 매주 노트를 읽고 복습하고 있는가"로 판단합니다.
+MVP의 성공은 "8주 뒤에도 지난 작업을 다시 시작할 때 노트로 맥락을 되찾고 있는가"로 판단합니다.
 
 **해결할 문제**
 
 - AI 답변과 실제 바뀐 코드가 따로 놀아, 나중에 구현 과정을 이해하기 어렵습니다.
 - 실패와 재시도 기록이 사라집니다.
-- 프로젝트를 넘나드는 공통 개념이 정리되지 않습니다.
+- 왜 그렇게 결정했는지, 어디까지 했고 무엇이 남았는지 나중에 알기 어렵습니다.
 
 | 지표 | MVP 목표 | 측정 방법 |
 | --- | --- | --- |
-| 활용도 (North Star) | 주 3개 이상 노트 승인, 4주 연속 | Notion Study Notes의 Published 수 |
-| 복습 | 예정된 복습의 50% 이상 완료 | Concepts DB의 Last Review 갱신 |
+| 활용도 (North Star) | 주 3개 이상 노트 승인, 4주 연속 | Notion Dev Notes의 Published 수 |
+| 맥락 복구 | 작업을 다시 시작할 때 노트만 읽고 5분 안에 맥락 파악 | 자기 체감 (주간 회고에 기록) |
 | 노트 품질 | 승인 전 수정이 노트당 5분 이내 | 자기 체감 (주간 회고에 기록) |
 | 수집 안정성 | Hook 오류로 CLI가 멈춘 적 0회, 중복 저장 0건 | 워커 로그, DB UNIQUE 제약 |
 | 근거성 | 노트의 모든 구현 주장에 근거 ID 또는 "추론" 표시 | 생성 시 스키마 검사 |
 
 ## 3. MVP 범위
 
-MVP는 "Claude Code 세션 하나가 근거 있는 Notion 노트 하나가 되고, 그 개념이 복습 목록에 오르는 것"까지입니다.
+MVP는 "Claude Code 세션 하나가 근거 있는 Notion 노트 하나가 되는 것"까지입니다.
 
 | 우선순위 | 포함 | 비고 |
 | --- | --- | --- |
@@ -63,14 +76,12 @@ MVP는 "Claude Code 세션 하나가 근거 있는 Notion 노트 하나가 되�
 | P0 | Git 트리 스냅샷으로 턴별 diff 연결 | Claude의 Edit/Write 입력과 교차 확인 |
 | P0 | `vibelog note` 명령으로 작업 단위 노트 생성 (`claude -p`) | 근거 ID와 "추론/미검증" 라벨 필수 |
 | P0 | Notion에 Draft로 게시, Notion에서 승인 | 중복 없는 upsert, 재시도 큐 |
-| P0 | Concepts DB에 Next Review 날짜 자동 설정 | Notion 필터 뷰가 곳 복습 목록 |
 | P0 | 수집 일시정지, 제외 경로, 비밀정보 마스킹 | 보안은 나중으로 미루지 않음 |
 | P1 | Codex CLI 수집 (Git diff 중심) | Claude 파이프라인이 안정된 뒤 |
-| P1 | 복습 퀴즈 채점, 간격 반복 조정 |  |
 | P1 | Troubleshooting DB, 오류 원인 추적 |  |
 | P2 | Tree-sitter 구조 해설, 로컬 웹 UI | 필요성이 확인될 때만 |
 
-**하지 않는 것:** 데스크톱 앱 패키징, 인스톨러, 아키텍처 그래프, 의미 검색, 클라우드 동기화, 팀 기능, 다른 OS 지원, 지난 세션 transcript 일괄 가져오기.
+**하지 않는 것:** 복습·퀴즈·개념 DB, 데스크톱 앱 패키징, 인스톨러, 아키텍처 그래프, 의미 검색, 클라우드 동기화, 팀 기능, 다른 OS 지원, 지난 세션 transcript 일괄 가져오기.
 
 ## 4. 아키텍처
 
@@ -81,14 +92,14 @@ Python 패키지 하나가 세 가지 방식으로 실행됩니다. CLI가 매�
 CLI Hook (Claude Code·Codex) → hook.py (마스킹·Git 스냅샷) → spool/*.json → ingest 워커 (작업 스케줄러로 상주)
                                                                                    ↓
 [수동 · 내가 명령할 때만 / * = 데이터가 밖으로 나가는 곳]                              ↓
-복습 뷰 (Next Review ≤ 오늘) ← *Notion Draft (내가 읽고 승인) ← *vibelog note (claude -p로 생성·검사) ← SQLite (원본 데이터)
-                                   └──── vibelog sync: 승인 상태와 복습일을 DB에 반영 ────→ SQLite
+*Notion Draft (내가 읽고 승인) ← *vibelog note (claude -p로 생성·검사) ← SQLite (원본 데이터)
+     └──── vibelog sync: 승인 상태를 DB에 반영 ────→ SQLite
 ```
 
 위쪽 줄은 사람이 신경 쓸 일이 없고, 밖으로 나가는 건 아래쪽 강조된 두 칸뿐입니다.
 
 - **워커 실행:** Windows 작업 스케줄러에 "1분마다 `pythonw -m vibelog.ingest`"를 등록합니다(`vibelog install-hooks`가 함께 처리). 로그온 트리거는 관리자 권한이 필요해 쓰지 않습니다(2026-11-04 확인). 매번 스풀을 비우고 끝나므로 상주 프로세스가 없고, 실패해도 다음 분에 다시 실행됩니다. 꺼져 있어도 스풀에 쌓이므로 데이터는 안전하고, `vibelog note`와 `vibelog sync`도 시작할 때 스풀을 먼저 비웁니다.
-- **트레이 아이콘·데스크톱 UI 없음:** 상태는 `vibelog doctor`, 검토와 복습은 Notion에서 합니다.
+- **트레이 아이콘·데스크톱 UI 없음:** 상태는 `vibelog doctor`, 검토는 Notion에서 합니다.
 - **저장 위치:** `%LOCALAPPDATA%\VibeLog\` 아래에 `vibelog.db`, `spool\`, `tmp\`, `logs\`.
 
 ## 5. 수집: Claude Code와 Codex의 차이
@@ -191,7 +202,7 @@ git write-tree    # → 트리 해시를 이벤트에 기록
 5. **검사:** Pydantic으로 스키마를 검증합니다. `evidence_refs`가 없거나 존재하지 않는 ID를 가리키는 주장은 "추론"으로 바꿉니다. 테스트 로그가 없으면 검증 항목을 "미실행"으로 강제합니다. 실패하면 1회 재시도합니다.
 6. **저장과 게시:** DB에 저장하고 Notion에 Draft로 올립니다.
 
-**출력 JSON 필드:** `title`, `goal`, `summary`, `changes[]`(파일, 무엇을, 왜), `architecture`, `key_code[]`, `rationale`, `mistakes[]`(시도와 실패), `verification`(실행/미실행/실패), `concepts[]`(이름, 한 줄 정의, 난이도), `quiz[]`(질문, 모범 답), 각 주장마다 `evidence_refs[]`.
+**출력 JSON 필드:** `title`, `goal`, `summary`, `timeline[]`(작업 흐름: 시간순 단계), `changes[]`(파일, 무엇을, 왜), `architecture`, `key_code[]`, `decisions[]`(결정, 이유, 버린 대안), `mistakes[]`(시도와 실패), `verification`(실행/미실행/실패), `next_steps[]`(남은 일), 각 주장마다 `evidence_refs[]`.
 
 **대비책:** `claude -p`가 쓸 수 없거나 사용량 한도에 걸리면 큐에 남겨 두었다가 다음 실행 때 처리합니다. 다른 LLM API 연동은 MVP에 넣지 않습니다.
 
@@ -201,7 +212,7 @@ git write-tree    # → 트리 해시를 이벤트에 기록
 
 ## 8. 데이터베이스 스키마
 
-SQLite 파일 하나(`%LOCALAPPDATA%\VibeLog\vibelog.db`)가 원본이고 Notion은 파생본입니다. WAL 모드와 `foreign_keys=ON`을 쓰고, ID는 모두 ULID 문자열입니다. v1.0의 13개 테이블을 MVP에서는 연결 테이블을 포함해 9개로 줄였습니다.
+SQLite 파일 하나(`%LOCALAPPDATA%\VibeLog\vibelog.db`)가 원본이고 Notion은 파생본입니다. WAL 모드와 `foreign_keys=ON`을 쓰고, ID는 모두 ULID 문자열입니다. v1.0의 13개 테이블을 MVP에서는 연결 테이블을 포함해 7개로 줄였습니다.
 
 | 테이블 | 핵심 컬럼 | 제약 |
 | --- | --- | --- |
@@ -210,9 +221,8 @@ SQLite 파일 하나(`%LOCALAPPDATA%\VibeLog\vibelog.db`)가 원본이고 Notion
 | turns | id, session\_id, ordinal, external\_turn\_id, prompt\_text, assistant\_text, tree\_before, tree\_after, status | (session\_id, ordinal) UNIQUE |
 | events | id, session\_id, turn\_id, event\_name, tool\_name, payload\_json, source\_fingerprint, received\_at | source\_fingerprint UNIQUE |
 | file\_changes | id, turn\_id, path, change\_type, patch, attribution(observed/correlated/uncertain/user) |  |
-| notes | id, project\_id, scope\_json, body\_json, status(draft/published), notion\_page\_id, content\_hash, created\_at | notion\_page\_id UNIQUE |
+| notes | id, project\_id, scope\_json, body\_json, status(pending/draft/published), notion\_page\_id, content\_hash, created\_at | notion\_page\_id UNIQUE |
 | note\_evidence | note\_id, ref\_id, ref\_type(event/file\_change), claim |  |
-| concepts | id, name\_normalized, name, definition, next\_review, notion\_page\_id | name\_normalized UNIQUE |
 
 **프로젝트 식별 (폴더를 옮겨도 같은 프로젝트로):** `repo_fingerprint`는 `git rev-list --max-parents=0 HEAD`로 얻은 첫 커밋 해시입니다(여러 개면 정렬 후 첫 번째). 커밋이 없거나 Git이 아니면 NULL입니다.
 
@@ -221,47 +231,37 @@ SQLite 파일 하나(`%LOCALAPPDATA%\VibeLog\vibelog.db`)가 원본이고 Notion
 - `vibelog move <이전 경로> <새 경로>`로 수동 연결도 할 수 있습니다(Git이 아닌 폴더용).
 - Hook은 미등록 경로의 이벤트를 버리므로, 폴더를 옮긴 뒤 다시 `add`하기 전까지는 수집되지 않습니다. `vibelog doctor`가 "최근 버려진 이벤트가 있는 미등록 폴더"를 알려줍니다.
 
-노트와 개념의 N:M 연결은 `note_concepts(note_id, concept_id)`로 둡니다. 동기화 재시도는 별도 테이블 없이 `notes.status`와 `sync_error`, `sync_attempts` 컬럼으로 처리합니다.
+동기화 재시도는 별도 테이블 없이 `notes.status`와 `sync_error`, `sync_attempts` 컬럼으로 처리합니다.
 
-**나중에 추가할 테이블:** review\_attempts(P1), code\_symbols(P2). 마이그레이션은 `PRAGMA user_version` + 번호붙은 SQL 파일로 관리합니다(Alembic 같은 도구 불필요).
+**나중에 추가할 테이블:** code\_symbols(P2). 마이그레이션은 `PRAGMA user_version` + 번호붙은 SQL 파일로 관리합니다(Alembic 같은 도구 불필요).
 
 **보존 기간:** events.payload\_json은 90일 뒤 삭제합니다. 턴, 파일 변경, 노트는 계속 보관합니다.
 
-## 9. Notion 학습 허브와 동기화
+## 9. Notion 개발 기록 허브와 동기화
 
-Notion은 검토 화면이자 복습 화면입니다. 노트는 Draft로 올라가고, 내가 Notion에서 읽고 고친 뒤 Status를 Published로 바꾸면 승인됩니다.
+Notion은 검토 화면입니다. 노트는 Draft로 올라가고, 내가 Notion에서 읽고 고친 뒤 Status를 Published로 바꾸면 승인됩니다.
 
-**데이터 소스 ("VibeLog 학습 허브" 페이지 아래 3개)**
+**데이터 소스 ("VibeLog 개발 기록" 페이지 아래 2개)**
 
 | DB | 속성 |
 | --- | --- |
 | Projects | Name(title), Language(multi\_select), Last Note(date) |
-| Study Notes | Title(title), Project(relation), Concepts(relation), Tool(select: Claude/Codex), Status(select: Draft/Published/Archived), Verification(select: 실행/미실행/실패), Created(date), VibeLog ID(rich\_text) |
-| Concepts | Concept(title), Category(select), Notes(relation), Last Review(date), Next Review(date), Interval(number, 일) |
+| Dev Notes | Title(title), Project(relation), Tool(select: Claude/Codex), Status(select: Draft/Published/Archived), Verification(select: 실행/미실행/실패), Created(date), VibeLog ID(rich\_text) |
 
 Troubleshooting DB는 P1입니다. MVP에서는 노트 본문의 "시도와 실패" 섹션으로 대신합니다.
 
 **노트 본문 구성** (위에서 아래로)
 
 1. 내 메모 (빈 영역, 내가 쓰는 곳)
-2. 토글 "AI 노트 · VibeLog 자동 생성": 요약 → 내가 한 질문 → 변경 파일 → 구조와 데이터 흐름 → 핵심 코드 → 왜 이 구조인가 → 시도와 실패 → 검증 → 배운 개념 → 자기 점검 질문 → 근거 목록
+2. 토글 "AI 노트 · VibeLog 자동 생성": 요약 → 내가 한 질문 → 작업 흐름 → 변경 파일 → 구조와 데이터 흐름 → 핵심 코드 → 결정과 이유 → 시도와 실패 → 검증 → 남은 일 → 근거 목록
 
 **동기화 규칙**
 
 - **생성:** `notion_page_id`가 없으면 페이지를 만들고 즉시 DB에 저장합니다. 만들기 전에 VibeLog ID로 Notion을 조회해, 중간에 죽어서 생긴 고아 페이지가 있으면 그것을 쓰니다.
-- **갱신:** 토글 블록 안만 교체합니다. "내 메모"와 속성 중 Status, Concepts는 절대 덮어쓰지 않습니다. 해시 비교나 버전 충돌 로직은 두지 않습니다.
+- **갱신:** 토글 블록 안만 교체합니다. "내 메모"와 속성 중 Status는 절대 덮어쓰지 않습니다. 해시 비교나 버전 충돌 로직은 두지 않습니다.
 - **내가 토글 안을 고쳤다면:** 재생성은 명령에 `--force`를 붙였을 때만 합니다. 기본은 Published 노트를 다시 쓰지 않는 것입니다.
 - **오류:** 429는 `Retry-After`만큼 기다린 뒤, 5xx와 네트워크 오류는 지수 백오프로 최대 5회 재시도합니다. 그 뒤에도 실패하면 `sync_error`에 남기고 다음 실행에서 다시 시도합니다. 요청은 초당 평균 3회 이하로 맞춥니다.
 - **API 버전:** `Notion-Version: 2026-03-11`. database\_id와 data\_source\_id를 구분하고, 삭제 여부는 `in_trash` 필드를 씁니다.
-
-**최소 복습 (MVP)**
-
-- 노트가 Published가 되면 연결된 개념 중 Next Review가 비어 있는 것에 "오늘 + 1일"을 넣습니다.
-- Notion에 "오늘 복습" 뷰(Next Review ≤ 오늘)를 만듭니다.
-- 복습한 뒤 Last Review를 오늘로 바꾸면, 다음 실행 때 워커가 Interval을 1 → 3 → 7 → 14 → 30일로 늘리고 Next Review를 갱신합니다.
-- 퀴즈 채점과 난이도 조절은 P1입니다.
-
-개념 중복은 이름 정규화(소문자, 공백·구두점 제거)로만 막습니다. 노트 생성 프롬프트에 기존 개념 목록을 넣어 가능하면 재사용하게 합니다.
 
 ## 10. 보안·프라이버시
 
@@ -285,7 +285,7 @@ M0 착수 전  ◆
 M1 수집     [=======]                                   ← 2주차 끝부터 실제 프로젝트에 켜 둠
 M2 Git              [===]
 M3 노트                 [=======]
-M4 Notion·복습                  [=======]
+M4 Notion                       [=======]
 M5 안정화                               [===]
 P1 Codex                                    [- - - -]  (MVP 이후)
 ```
@@ -295,12 +295,12 @@ P1 Codex                                    [- - - -]  (MVP 이후)
 | M0 착수 전 확인 | 14장 체크리스트, fixture 수집 | 두 CLI의 실제 Hook 입력 샘플이 `tests/fixtures/`에 있음 |
 | M1 Claude 수집 | `hook.py`, 스풀, ingest, DB, `install-hooks`, `add`, `pause`, `doctor` | 실제 세션 하루치가 턴 단위로 DB에 쌓이고 중복 0건 |
 | M2 Git 스냅샷 | `snapshot.py`, diff 귀속, 사용자 수정 분리 | 12장의 Git 관련 테스트 통과, 내 `git status`가 오염되지 않음 |
-| M3 노트 생성 | `note.py`, 프롬프트, Pydantic 검사, 로컬 Markdown 출력 | 지난 2주 세션 중 5개를 노트로 만들어 보고, 3개 이상이 "읽을 만하다" |
-| M4 Notion · 복습 | `notion.py`, 3개 DB 자동 생성, upsert, `sync`, Next Review | 노트 게시→승인→복습 뷰 등장까지 한 바퀴, 중복 페이지 0 |
+| M3 노트 생성 | `note.py`, 프롬프트, Pydantic 검사, 로컬 Markdown 출력 | 지난 2주 세션 중 5개를 노트로 만들어 보고, 3개 이상이 "노트만 읽고 그 작업의 맥락을 파악할 수 있다" |
+| M4 Notion | `notion.py`, 2개 DB 자동 생성, upsert, `sync` | 노트 게시→승인까지 한 바퀴, 중복 페이지 0 |
 | M5 안정화 | 마스킹 강화, 재부팅 복구, 버그 수정 | 12장 전체 통과, 1주일 동안 손 안 대고 수집 유지 |
 | P1 Codex 수집 | `providers/codex.py`, turn\_id 매핑 | Codex 세션이 같은 노트 흐름으로 나옴 (근거 수준 Correlated) |
 
-한 단계가 계획보다 1주 넘게 밀리면 일정을 미루지 않고 그 단계의 범위를 줄입니다. 예를 들어 M4가 밀리면 복습 자동 간격을 빼고 Next Review를 수동으로 적습니다.
+한 단계가 계획보다 1주 넘게 밀리면 일정을 미루지 않고 그 단계의 범위를 줄입니다. 예를 들어 M4가 밀리면 DB 자동 생성을 빼고 Notion에서 수동으로 만듭니다.
 
 ## 12. 인수 테스트
 
@@ -317,6 +317,7 @@ P1 Codex                                    [- - - -]  (MVP 이후)
 - [ ] `.env` 내용과 토큰 패턴이 프롬프트 파일과 Notion 페이지에 없다.
 - [ ] AI가 "테스트 통과"라고 써도 테스트 로그가 없으면 verification=미실행이다.
 - [ ] 근거 ID가 없는 주장은 "추론"으로 표시된다.
+- [ ] 노트에 작업 흐름, 결정과 이유, 남은 일이 들어가고, 근거 없는 결정도 "추론"으로 표시된다.
 - [ ] `VIBELOG_DISABLE=1`로 실행한 `claude -p` 세션은 수집되지 않는다.
 - [ ] 같은 노트를 두 번 게시해도 Notion 페이지는 1개다. 생성 직후 프로세스를 죽여도 중복이 생기지 않는다.
 - [ ] 갱신 시 "내 메모" 영역과 Status 속성이 보존된다.
@@ -344,7 +345,7 @@ vibelog/
       codex.py       # Codex 이벤트 정규화 (P1)
     note.py          # 자료 모으기 → claude -p → 검사
     schema.py        # Pydantic 노트 스키마
-    notion.py        # upsert, 재시도, 상태 가져오기, 복습 날짜 갱신
+    notion.py        # upsert, 재시도, 상태 가져오기
     db.py            # 연결, 마이그레이션
     cli.py           # typer: add, move, pause, resume, note, sync, forget, export, doctor, install-hooks
   migrations/
@@ -368,7 +369,7 @@ vibelog/
 | 리스크 | 대응 |
 | --- | --- |
 | 중간에 동기를 잃고 멈춤 | M1에서 수집부터 만들어 데이터가 쌓이게 함. 언제 다시 시작해도 쌓인 데이터로 노트를 만들 수 있음 |
-| 노트가 쌓이기만 하고 안 읽힘 | 주 1회 15분 회고(Draft 정리 + 복습 뷰). M4 뒤 2주 동안 안 읽힌다면 노트 단위와 분량을 다시 설계 |
+| 노트가 쌓이기만 하고 안 읽힘 | 주 1회 15분 회고(Draft 정리). M4 뒤 2주 동안 안 읽힌다면 노트 단위와 분량을 다시 설계 |
 | CLI Hook 스키마 변경 | 실제 입력을 fixture로 저장하고 providers/로 분리. 알 수 없는 필드는 payload\_json에 그대로 보관. CLI 업데이트 후 `vibelog doctor`로 확인 |
 | `claude -p` 사용량·정책 변경 | 하루 노트 수가 적어 사용량 영향 작음. 막히면 프롬프트 파일을 열어 대화형으로 실행하는 수동 경로도 유지 |
 | LLM의 잘못된 구조 설명 | 근거 ID 필수, "추론" 라벨, Draft 검토 후에만 Published |
