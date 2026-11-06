@@ -231,7 +231,7 @@ SQLite 파일 하나(`%LOCALAPPDATA%\VibeLog\vibelog.db`)가 원본이고 Notion
 - `vibelog move <이전 경로> <새 경로>`로 수동 연결도 할 수 있습니다(Git이 아닌 폴더용).
 - Hook은 미등록 경로의 이벤트를 버리므로, 폴더를 옮긴 뒤 다시 `add`하기 전까지는 수집되지 않습니다. `vibelog doctor`가 "최근 버려진 이벤트가 있는 미등록 폴더"를 알려줍니다.
 
-동기화 재시도는 별도 테이블 없이 `notes.status`와 `sync_error`, `sync_attempts` 컬럼으로 처리합니다.
+동기화 재시도는 별도 테이블 없이 `notes.status`와 `sync_error`, `sync_attempts` 컬럼으로 처리합니다. `synced_hash`는 끝까지 올린 `content_hash`로, 값이 다르면 다음 게시 대상입니다. 게시 대상을 고르는 데만 쓰고 충돌 판단에는 쓰지 않습니다.
 
 **나중에 추가할 테이블:** code\_symbols(P2). 마이그레이션은 `PRAGMA user_version` + 번호붙은 SQL 파일로 관리합니다(Alembic 같은 도구 불필요).
 
@@ -260,7 +260,7 @@ Troubleshooting DB는 P1입니다. MVP에서는 노트 본문의 "시도와 실�
 - **생성:** `notion_page_id`가 없으면 페이지를 만들고 즉시 DB에 저장합니다. 만들기 전에 VibeLog ID로 Notion을 조회해, 중간에 죽어서 생긴 고아 페이지가 있으면 그것을 쓰니다.
 - **갱신:** 토글 블록 안만 교체합니다. "내 메모"와 속성 중 Status는 절대 덮어쓰지 않습니다. 해시 비교나 버전 충돌 로직은 두지 않습니다.
 - **내가 토글 안을 고쳤다면:** 재생성은 명령에 `--force`를 붙였을 때만 합니다. 기본은 Published 노트를 다시 쓰지 않는 것입니다.
-- **오류:** 429는 `Retry-After`만큼 기다린 뒤, 5xx와 네트워크 오류는 지수 백오프로 최대 5회 재시도합니다. 그 뒤에도 실패하면 `sync_error`에 남기고 다음 실행에서 다시 시도합니다. 요청은 초당 평균 3회 이하로 맞춥니다.
+- **오류:** 429·529는 `Retry-After`만큼 기다린 뒤, 5xx와 네트워크 오류는 지수 백오프로 최대 5회 재시도합니다. 단, 페이지 생성과 블록 추가는 실패 응답을 받아도 저장됐을 수 있어 5xx와 응답 유실 때 그 자리에서 다시 보내지 않고, 다음 실행의 조회·재작성에 맡깁니다(중복 방지). 그 뒤에도 실패하면 `sync_error`에 남기고 다음 실행에서 다시 시도합니다. 요청은 초당 평균 3회 이하로 맞춥니다.
 - **API 버전:** `Notion-Version: 2026-03-11`. database\_id와 data\_source\_id를 구분하고, 삭제 여부는 `in_trash` 필드를 씁니다.
 
 ## 10. 보안·프라이버시
@@ -271,7 +271,7 @@ Troubleshooting DB는 P1입니다. MVP에서는 노트 본문의 "시도와 실�
 - **기본 제외 경로:** `.git/`, `node_modules/`, `.venv/`, `venv/`, `dist/`, `build/`, `.next/`, `__pycache__/`, `.env*`, `*.pem`, `*.key`, `*.pfx`, `id_rsa*`, `*.sqlite`, `secrets.*`. 프로젝트 루트의 `.vibelogignore`로 추가합니다.
 - **마스킹:** AWS/GCP/OpenAI/Anthropic/GitHub/Notion 토큰 패턴, `password=`·`secret=` 형태의 할당, 길이 32자 이상의 고엔트로피 문자열을 `[REDACTED]`로 바꿉니다. Hook 단계(저장 전)와 노트 생성 단계(전송 전) 두 번 적용합니다.
 - **게시 전 확인:** Notion에는 Draft로만 올라가고 하나의 허브 페이지에만 공유됩니다. 허브는 공개 링크를 만들지 않습니다.
-- **토큰 보관:** Notion 토큰은 Windows 자격 증명 관리자(`keyring` 패키지)에 둡니다. Claude 인증은 Claude Code가 이미 관리하므로 VibeLog는 다루지 않습니다.
+- **토큰 보관:** Notion 토큰은 `vibelog notion-setup <허브 페이지 URL>`로 입력받아 Windows 자격 증명 관리자(`keyring` 패키지)에 둡니다. 허브와 data source ID만 `notion.json`에 둡니다. Claude 인증은 Claude Code가 이미 관리하므로 VibeLog는 다루지 않습니다.
 - **통제 명령:** `vibelog pause [프로젝트]`, `vibelog resume`, `vibelog forget --session <id>`(DB와 스풀에서 삭제, Notion 페이지는 휴지통으로), `vibelog export`(JSON). 회사 코드처럼 민감한 프로젝트는 `capture_enabled=0`으로 등록해 아예 수집하지 않습니다.
 - **기본값은 등록한 프로젝트만 수집입니다.** `vibelog add <경로>`로 등록하지 않은 폴더의 이벤트는 Hook이 바로 버립니다.
 
@@ -349,7 +349,7 @@ vibelog/
     schema.py        # Pydantic 노트 스키마
     notion.py        # upsert, 재시도, 상태 가져오기
     db.py            # 연결, 마이그레이션
-    cli.py           # typer: add, move, pause, resume, note, sync, forget, export, doctor, install-hooks
+    cli.py           # typer: add, move, pause, resume, note, sync, notion-setup, forget, export, doctor, install-hooks
   migrations/
     001_init.sql
   prompts/

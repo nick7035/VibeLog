@@ -10,8 +10,8 @@ Claude Code·Codex CLI 작업을 Hook으로 수집해, **실제 코드 변경을
 
 ## 현재 상태
 
-**M4 Notion 진행 예정.** M3까지 끝났고(`uv run pytest` 66개), 2026-11-04부터 실제 프로젝트에서 수집을 켜 두고 있다.
-노트는 지금 로컬 Markdown(`%LOCALAPPDATA%\VibeLog\notes\`)으로 나오고, Notion 게시는 M4에서 붙인다.
+**M5 안정화 진행 중.** M4까지 끝났고, 2026-11-04부터 실제 프로젝트에서 수집을 켜 두고 있다.
+노트는 지금 로컬 Markdown(`%LOCALAPPDATA%\VibeLog\notes\`)으로 나오고, `vibelog notion-setup` 후에는 Notion에 Draft로 올라간다.
 
 지금 동작하는 명령은 `add`, `pause`, `resume`, `install-hooks`, `doctor`, `note`, `sessions`이다. 아래 "사용법"의 나머지는 PRD 기준의 목표 동작이다.
 실제 Hook 입력 fixture는 `tests/fixtures/claude/`, `tests/fixtures/codex/`에 있다.
@@ -22,8 +22,8 @@ Claude Code·Codex CLI 작업을 Hook으로 수집해, **실제 코드 변경을
 | M1 | Claude 수집: `hook.py`, 스풀, ingest, DB, `install-hooks`, `add`, `pause`, `doctor` | 완료 (2026-11-05) |
 | M2 | Git 스냅샷, diff 귀속, 사용자 수정 분리 | 완료 (2026-11-05) |
 | M3 | 노트 생성 (`claude -p`, Pydantic 검사, 로컬 Markdown) | 완료 (2026-11-06) |
-| M4 | Notion 게시·동기화 | 진행 예정 |
-| M5 | 안정화 | - |
+| M4 | Notion 게시·동기화 | 완료 (2026-11-06) |
+| M5 | 안정화 | 진행 중 |
 | P1 | Codex CLI 수집 | MVP 이후 |
 
 ## 동작 방식
@@ -50,6 +50,7 @@ vibelog install-hooks         # Claude Code Hook + 워커(작업 스케줄러) �
 vibelog add C:\path\to\repo   # 수집할 프로젝트 등록 (미등록 폴더는 수집 안 함)
 vibelog doctor                # Hook·워커·스풀·오류·Notion 연결 상태
 
+vibelog notion-setup <허브 URL> # 토큰 저장(자격 증명 관리자), 허브 아래 Projects·Dev Notes 생성
 vibelog note                  # 오늘 끝난 세션마다 노트 1개 생성 → Notion Draft
 vibelog note --session <id>   # 특정 세션
 vibelog note --commit <sha>   # 커밋에 들어간 변경
@@ -106,6 +107,6 @@ src/vibelog/schema.py       노트 스키마 (Pydantic)
 prompts/note.md             노트 생성 지시문
 src/vibelog/cli.py          add, pause, resume, install-hooks, doctor, note, sessions
 scripts/dump_hook.py        M0 임시 Hook: stdin을 fixture로 덤프 (fixture를 다시 모을 때만 사용)
-tests/                      M1~M3 인수 테스트, fixtures/claude·codex 실제 Hook 입력 샘플
+tests/                      M1~M4 인수 테스트, fixtures/claude·codex 실제 Hook 입력 샘플
 ```
 
