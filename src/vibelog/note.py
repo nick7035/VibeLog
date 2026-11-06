@@ -38,6 +38,7 @@ from vibelog.schema import Claim, Note, prompt_schema
 
 PROMPT_TEMPLATE = Path(__file__).resolve().parents[2] / "prompts" / "note.md"
 READONLY_TOOLS = "Read,Grep,Glob"
+AI_TITLE = "AI 노트 · VibeLog 자동 생성"
 CLAUDE_TIMEOUT_S = 900
 
 MIN_TURNS = 3              # 기본 모드: 변경 파일 0개이고 턴이 이보다 적으면 건너뜀
@@ -212,11 +213,15 @@ def plan_since(conn, spec: str, now: datetime | None = None) -> list[Plan]:
             for pid, turns in by_project.items()]
 
 
-def _open_note(conn, plan: Plan) -> str:
-    """범위에 해당하는 notes 행 id. 같은 세션·커밋의 노트가 있으면 그것을 다시 만든다."""
+def _existing_note(conn, plan: Plan) -> sqlite3.Row | None:
     kind = plan.scope["kind"]
     key = {"session": "session_id", "commit": "sha"}.get(kind)
-    existing = _note_for(conn, kind, key, plan.scope[key]) if key else None
+    return _note_for(conn, kind, key, plan.scope[key]) if key else None
+
+
+def _open_note(conn, plan: Plan) -> str:
+    """범위에 해당하는 notes 행 id. 같은 세션·커밋의 노트가 있으면 그것을 다시 만든다."""
+    existing = _existing_note(conn, plan)
     scope_json = json.dumps(plan.scope, ensure_ascii=False)
     if existing:
         conn.execute("UPDATE notes SET scope_json = ?, updated_at = ? WHERE id = ?", (scope_json, db.now(), existing["id"]))
@@ -571,7 +576,7 @@ def render(note: Note, material: Material, note_id: str, project_name: str) -> s
            f" · 생성 {created} · VibeLog ID `{note_id}`"]
     if material.limited:
         out.append("> 코드 근거 제한: Git 스냅샷이 없는 턴은 Claude 도구 입력으로만 파일 변경을 확인했습니다.")
-    out += ["", "## 내 메모", "", "", "## AI 노트 · VibeLog 자동 생성", ""]
+    out += ["", "## 내 메모", "", "", f"## {AI_TITLE}", ""]
 
     out += ["### 요약", "", note.summary.text + _refs(note.summary), "",
             f"**목표:** {note.goal.text}{_refs(note.goal)}", ""]
@@ -629,8 +634,19 @@ def render(note: Note, material: Material, note_id: str, project_name: str) -> s
     out.append("")
 
     out += ["### 근거 목록", ""]
-    out += [f"- `{label}` {ref.desc}" for label, ref in material.refs.items()] or ["- (없음)"]
+    out += [f"- `{label}` {' '.join(ref.desc.split())}" for label, ref in material.refs.items()] or ["- (없음)"]
     return redact.mask_text("\n".join(out) + "\n")
+
+
+def render_stored(row: sqlite3.Row, project_name: str) -> str:
+    """notes 행의 body_json으로 Markdown을 다시 만든다. 게시도 render를 거쳐 같은 구성·같은 마스킹을 쓴다."""
+    body = json.loads(row["body_json"])
+    material = Material(
+        context="", tests=[], scope_text=body["scope_text"], limited=body["limited"],
+        refs={label: Ref(r["type"], r["id"], r["desc"]) for label, r in body["refs"].items()},
+        questions=[(q["ref"], q["turn"], q["text"], (q["before"]["ref"], q["before"]["text"]) if q["before"] else None)
+                   for q in body["questions"]])
+    return render(Note.model_validate(body["note"]), material, row["id"], project_name)
 
 
 # ---------- 생성과 저장 ----------
@@ -717,8 +733,11 @@ def generate(conn, note_id: str, progress=lambda message: None) -> Path:
 
 
 def run(session: str | None = None, commit: str | None = None, since: str | None = None,
-        cwd: Path | None = None, progress=lambda message: None) -> Report:
-    """`vibelog note` 본체. 범위를 못 정하면 ScopeError. progress는 진행 상황 한 줄씩 (generate 참고)."""
+        cwd: Path | None = None, progress=lambda message: None, force: bool = False) -> Report:
+    """`vibelog note` 본체. 범위를 못 정하면 ScopeError. progress는 진행 상황 한 줄씩 (generate 참고).
+
+    Published 노트는 force일 때만 다시 만든다 (PRD 9장).
+    """
     from vibelog import ingest
 
     ingest.run_once()
@@ -734,6 +753,10 @@ def run(session: str | None = None, commit: str | None = None, since: str | None
                 plans = plan_since(conn, since)
             else:
                 plans, report.skipped = plan_default(conn)
+            if not force:
+                approved = [p for p in plans if (n := _existing_note(conn, p)) and n["status"] == "published"]
+                report.skipped += [f"{scope_text(conn, p.scope)} (Published 노트. 다시 만들려면 --force)" for p in approved]
+                plans = [p for p in plans if p not in approved]
             pending = [r["id"] for r in conn.execute("SELECT id FROM notes WHERE status = 'pending' ORDER BY created_at")]
             planned = [_open_note(conn, p) for p in plans]
         todo = list(dict.fromkeys(pending + planned))

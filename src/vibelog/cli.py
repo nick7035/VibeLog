@@ -1,4 +1,5 @@
-"""vibelog 명령 (typer). M1: add, pause, resume, install-hooks, doctor. M2: doctor에 스냅샷 상태."""
+"""vibelog 명령 (typer). M1: add, pause, resume, install-hooks, doctor. M2: doctor에 스냅샷 상태. M3: note, sessions.
+M4: notion-setup, sync, doctor에 Notion 상태."""
 
 from __future__ import annotations
 
@@ -135,14 +136,22 @@ def note(
     session: Optional[str] = typer.Option(None, "--session", help="세션 id (앞부분만 써도 됨)"),
     commit: Optional[str] = typer.Option(None, "--commit", help="커밋 sha. 현재 폴더의 프로젝트에서 찾는다"),
     since: Optional[str] = typer.Option(None, "--since", help="최근 기간 (예: 30m, 2h, 1d)"),
+    force: bool = typer.Option(False, "--force", help="Published 노트도 다시 만든다 (토글 안을 덮어씀)"),
 ) -> None:
-    """작업 단위 개발 기록 노트를 만든다 (claude -p). 기본: 오늘 끝난 세션 중 노트가 없는 것."""
+    """작업 단위 개발 기록 노트를 만들고 Notion에 Draft로 올린다. 기본: 오늘 끝난 세션 중 노트가 없는 것."""
     from vibelog import note as note_mod
+    from vibelog import notion
 
     if sum(x is not None for x in (session, commit, since)) > 1:
         _fail("--session, --commit, --since 중 하나만 지정하세요.")
+    online = notion.configured()
+    if online and (session or commit):  # 방금 승인한 노트를 덮어쓰지 않도록 상태부터 맞춘다
+        try:
+            _echo_sync(notion.run_pull())
+        except notion.NotionError as e:
+            typer.echo(f"[!!] Notion 상태를 가져오지 못했습니다: {e}")
     try:
-        report = note_mod.run(session=session, commit=commit, since=since, progress=typer.echo)
+        report = note_mod.run(session=session, commit=commit, since=since, progress=typer.echo, force=force)
     except note_mod.ScopeError as e:
         _fail(str(e))
     for label in report.skipped:
@@ -153,6 +162,55 @@ def note(
         typer.echo(f"[!!] 생성 실패, 다음 `vibelog note`에서 다시 시도: {label}: {error}")
     if not (report.created or report.failed):
         typer.echo("만들 노트가 없습니다.")
+    if online:
+        _echo_sync(notion.run_push())
+    elif report.created:
+        typer.echo("Notion 설정이 없어 로컬에만 저장했습니다 (vibelog notion-setup <허브 페이지 URL>).")
+
+
+# ---------- Notion ----------
+
+def _echo_sync(report) -> None:
+    for title in report.published:
+        typer.echo(f"Notion 게시: {title}")
+    for title in report.trashed:
+        typer.echo(f"건너뜀: {title} (Notion 휴지통에 있음)")
+    for change in report.pulled:
+        typer.echo(f"상태 반영: {change}")
+    for title, error in report.failed:
+        typer.echo(f"[!!] Notion 실패, 다음 `vibelog sync`에서 다시 시도: {title}: {error}")
+
+
+@app.command("notion-setup")
+def notion_setup(
+    hub: str = typer.Argument(..., help="integration을 연결한 허브 페이지의 URL 또는 ID"),
+    new_token: bool = typer.Option(False, "--new-token", help="저장된 토큰이 있어도 새로 입력한다"),
+) -> None:
+    """토큰을 자격 증명 관리자에 저장하고, 허브 아래 Projects·Dev Notes를 만든다 (있으면 재사용)."""
+    from vibelog import notion
+
+    saved = None if new_token else notion.get_token()
+    token = saved or typer.prompt("Notion integration 토큰", hide_input=True).strip()
+    try:
+        notion.setup(hub, token)
+    except (notion.NotionError, ValueError) as e:
+        _fail(f"Notion 설정 실패: {e}")
+    if token != saved:
+        notion.set_token(token)
+    typer.echo(f"Notion 설정 완료: {notion.config_path()}")
+
+
+@app.command()
+def sync() -> None:
+    """Notion의 승인 상태를 DB에 반영하고, 밀린 노트를 게시한다."""
+    from vibelog import notion
+
+    if not notion.configured():
+        _fail("Notion 설정이 없습니다. `vibelog notion-setup <허브 페이지 URL>`을 먼저 실행하세요.")
+    report = notion.run_sync()
+    _echo_sync(report)
+    if not (report.published or report.trashed or report.pulled or report.failed):
+        typer.echo("동기화할 것이 없습니다.")
 
 
 @app.command()
@@ -392,6 +450,12 @@ def doctor() -> None:
         typer.echo(f"{bad if total else ok} 턴에 연결되지 않은 이벤트: {total}건")
         for r in orphans[:3]:
             typer.echo(f"     세션 {r['external_session_id'][:8]}: {r['n']}건")
+
+    # Notion
+    from vibelog import notion
+
+    for healthy, line in notion.health():
+        typer.echo(f"{ok if healthy else bad} {line}")
 
     # 최근 7일 안에 이벤트를 버린 미등록 폴더 (PRD 8장)
     recent = []
