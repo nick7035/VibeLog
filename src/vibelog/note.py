@@ -353,11 +353,11 @@ def gather(conn, project: sqlite3.Row, scope: dict) -> Material:
     text = scope_text(conn, scope)
     out = ["# 작업 자료", "", f"- 프로젝트: {project['name']}", f"- 범위: {text}", f"- 턴: {len(turns)}개"]
     if any(t["provider"] == "codex" for t in turns):
-        out.append("- 도구: Codex CLI 턴이 있다. Codex는 파일 수정 도구 입력이 기록되지 않아, 그 턴의 파일 변경은 "
-                   "Git diff로만 확인했다(\"이 작업 중 변경\").")
+        out.append("- 도구: Codex CLI 턴이 있다. Codex가 apply_patch로 고친 파일은 패치로 확인했고(\"AI가 수정\"), "
+                   "셸 명령으로 바뀐 파일은 Git diff로만 확인했다(\"이 작업 중 변경\").")
     if limited:
-        out.append("- 코드 근거 제한: Git 스냅샷이 없는 턴이 있어, 그 턴의 파일 변경은 도구 입력으로만 확인했다"
-                   " (Codex 턴은 확인할 수 없음).")
+        out.append("- 코드 근거 제한: Git 스냅샷이 없는 턴이 있어, 그 턴의 파일 변경은 도구 입력(Claude Edit/Write, "
+                   "Codex apply_patch)으로만 확인했다. 셸 명령으로 바뀐 파일은 빠져 있을 수 있다.")
 
     answer_label: dict[str, str] = {}  # 턴 id → 자료에 넣은 AI 답변의 근거 ID
     for turn in turns:
@@ -599,7 +599,8 @@ def render(note: Note, material: Material, note_id: str, project_name: str) -> s
            f"> 프로젝트 {project_name} · {material.scope_text} · 도구 {material.tool} · 검증 {note.verification.status}"
            f" · 생성 {created} · VibeLog ID `{note_id}`"]
     if material.tool == "Codex":
-        out.append("> 근거 수준 Correlated: Codex는 파일 수정 도구 입력이 남지 않아 변경은 Git diff로만 확인했습니다.")
+        out.append("> 근거 수준: Codex가 apply_patch로 고친 파일은 패치로 확인했고(AI가 수정), "
+                   "셸 명령으로 바뀐 파일은 Git diff로만 확인했습니다(이 작업 중 변경).")
     if material.limited:
         out.append("> 코드 근거 제한: Git 스냅샷이 없는 턴은 도구 입력으로만 파일 변경을 확인했습니다.")
     out += ["", "## 내 메모", "", "", f"## {AI_TITLE}", ""]

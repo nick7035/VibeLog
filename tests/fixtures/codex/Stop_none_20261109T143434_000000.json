@@ -1,0 +1,11 @@
+{
+  "session_id": "01a1becb-9373-7782-a4d3-96809c4ec349",
+  "turn_id": "01a1becc-7d8d-7441-9463-c1ca2b553eb4",
+  "transcript_path": "C:\\Users\\sdedu\\.codex\\sessions\\2026\\11\\09\\rollout-2026-11-09T14-32-55-01a1becb-9373-7782-a4d3-96809c4ec349.jsonl",
+  "cwd": "C:\\dev\\workspace\\VibeLog",
+  "hook_event_name": "Stop",
+  "model": "gpt-6.1-sol",
+  "permission_mode": "default",
+  "stop_hook_active": false,
+  "last_assistant_message": "[tests/test_p1_codex.py](/C:/dev/workspace/VibeLog/tests/test_p1_codex.py:326) 끝에 테스트 하나를 추가했습니다. `tmp_path`에 `exit_code` 없는 JSONL을 직접 작성하고, `\"failed\" → 1`, `\"completed\" → 0`을 확인합니다. 다른 파일은 변경하지 않았습니다.\n\n지정한 명령은 한 번 실행했으나, uv 캐시의 `.lock` 파일 접근 권한 오류로 종료되어 pytest는 실행되지 않았습니다."
+}

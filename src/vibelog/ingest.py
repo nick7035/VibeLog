@@ -27,6 +27,7 @@ import difflib
 import hashlib
 import json
 import os
+import re
 import shutil
 import sqlite3
 import subprocess
@@ -229,6 +230,7 @@ def _turn(conn, session_id: str, ev) -> tuple[str | None, bool]:
 # ---------- Git 스냅샷과 변경 귀속 (PRD 6장) ----------
 
 EDIT_TOOLS = ("Edit", "Write", "MultiEdit")
+PATCH_TOOL = "apply_patch"  # Codex: tool_input.command가 패치 전문
 
 
 @dataclass
@@ -362,7 +364,7 @@ def _record_user_changes(conn, project, turn_id: str, tree_before: str) -> None:
 def _attribute_turn(conn, project, session, turn_id: str) -> None:
     """턴의 AI 쪽 file_changes를 다시 만든다 (user 행은 그대로).
 
-    - 스냅샷 diff의 파일: 같은 턴 Edit/Write의 tool_input으로 바뀐 줄이 모두 설명되면 observed,
+    - 스냅샷 diff의 파일: 같은 턴 Edit/Write의 tool_input(Codex는 apply_patch 패치)으로 바뀐 줄이 모두 설명되면 observed,
       아니면 correlated. 같은 리포에서 다른 세션의 턴이 겹쳤으면 correlated 대신 uncertain.
     - 프로젝트 밖 파일, 그리고 스냅샷이 없는 턴(Git 아님, 꺼짐, 실패)의 파일: tool_input만으로 observed.
     """
@@ -393,52 +395,108 @@ def _tool_edits(conn, root: str, turn_id: str) -> dict[str, ToolEdit]:
     edits: dict[str, ToolEdit] = {}
     rows = conn.execute(
         f"SELECT payload_json FROM events WHERE turn_id = ? AND event_name = 'PostToolUse'"
-        f" AND tool_name IN ({','.join('?' * len(EDIT_TOOLS))}) AND payload_json IS NOT NULL ORDER BY id",
-        (turn_id, *EDIT_TOOLS),
+        f" AND tool_name IN ({','.join('?' * (len(EDIT_TOOLS) + 1))}) AND payload_json IS NOT NULL ORDER BY id",
+        (turn_id, *EDIT_TOOLS, PATCH_TOOL),
     ).fetchall()
     for row in rows:
         payload = json.loads(row["payload_json"])
         tool_input = payload.get("tool_input")
         if not isinstance(tool_input, dict) or tool_input.get("_vibelog") == "excluded":
             continue
-        file_path = tool_input.get("file_path")
-        if not isinstance(file_path, str) or not file_path:
-            continue
-        full = os.path.abspath(os.path.join(payload.get("cwd") or root, file_path))
-        if redact.is_excluded(full, root, extra):
-            continue
-        try:
-            rel = os.path.relpath(full, root)
-            outside = rel == ".." or rel.startswith(".." + os.sep)
-        except ValueError:  # 다른 드라이브
-            outside = True
-        path = Path(full).as_posix() if outside else Path(rel).as_posix()
-
-        tool = payload.get("tool_name")
-        if tool == "Write":
-            pieces = [(None, tool_input.get("content"))]
-        elif tool == "MultiEdit":
-            pieces = [(e.get("old_string"), e.get("new_string")) for e in tool_input.get("edits") or []
-                      if isinstance(e, dict)]
+        if payload.get("tool_name") == PATCH_TOOL:
+            files = _patch_files(payload)
         else:
-            pieces = [(tool_input.get("old_string"), tool_input.get("new_string"))]
+            files = _edit_files(payload, tool_input)
+        for file_path, change_type, pieces in files:
+            full = os.path.abspath(os.path.join(payload.get("cwd") or root, file_path))
+            if redact.is_excluded(full, root, extra):
+                continue
+            try:
+                rel = os.path.relpath(full, root)
+                outside = rel == ".." or rel.startswith(".." + os.sep)
+            except ValueError:  # 다른 드라이브
+                outside = True
+            path = Path(full).as_posix() if outside else Path(rel).as_posix()
 
-        key = os.path.normcase(path)
-        edit = edits.get(key)
-        if edit is None:
-            response = payload.get("tool_response")
-            created = tool == "Write" and isinstance(response, dict) and response.get("type") == "create"
-            edit = edits[key] = ToolEdit(path=path, outside=outside, change_type="added" if created else "modified")
-        for old, new in pieces:
-            old = old if isinstance(old, str) else None
-            new = new if isinstance(new, str) else ""
-            edit.rewrote |= old is None
-            edit.old_lines |= _lines(old or "")
-            edit.new_lines |= _lines(new)
-            edit.patches.append("\n".join(difflib.unified_diff(
-                (old or "").splitlines(), new.splitlines(),
-                "/dev/null" if old is None else f"a/{path}", f"b/{path}", lineterm="")))
+            key = os.path.normcase(path)
+            edit = edits.get(key)
+            if edit is None:
+                edit = edits[key] = ToolEdit(path=path, outside=outside, change_type=change_type)
+            for old, new, patch in pieces:
+                edit.rewrote |= old is None
+                edit.old_lines |= _lines(old or "")
+                edit.new_lines |= _lines(new)
+                edit.patches.append(patch if patch is not None else "\n".join(difflib.unified_diff(
+                    (old or "").splitlines(), new.splitlines(),
+                    "/dev/null" if old is None else f"a/{path}", f"b/{path}", lineterm="")))
     return edits
+
+
+# (경로, change_type, [(이전 텍스트 | None = 전체 새로 씀, 새 텍스트, 저장할 patch | None = difflib으로 만듦)])
+EditFile = tuple[str, str, list[tuple[str | None, str, str | None]]]
+
+
+def _edit_files(payload: dict, tool_input: dict) -> list[EditFile]:
+    """Claude Edit/Write/MultiEdit의 tool_input."""
+    file_path = tool_input.get("file_path")
+    if not isinstance(file_path, str) or not file_path:
+        return []
+    tool = payload.get("tool_name")
+    if tool == "Write":
+        pieces = [(None, tool_input.get("content"))]
+    elif tool == "MultiEdit":
+        pieces = [(e.get("old_string"), e.get("new_string")) for e in tool_input.get("edits") or []
+                  if isinstance(e, dict)]
+    else:
+        pieces = [(tool_input.get("old_string"), tool_input.get("new_string"))]
+    response = payload.get("tool_response")
+    created = tool == "Write" and isinstance(response, dict) and response.get("type") == "create"
+    return [(file_path, "added" if created else "modified",
+             [(old if isinstance(old, str) else None, new if isinstance(new, str) else "", None)
+              for old, new in pieces])]
+
+
+_PATCH_FILE = re.compile(r"^\*\*\* (Update|Add|Delete) File: (.+)$")
+_PATCH_EXIT = re.compile(r"^Exit code: (\d+)", re.M)
+_PATCH_KIND = {"Update": "modified", "Add": "added", "Delete": "deleted"}
+
+
+def _patch_files(payload: dict) -> list[EditFile]:
+    """Codex apply_patch의 패치(tool_input.command)를 파일별로 나눈다. 실패한 패치는 근거로 쓰지 않는다.
+
+    형식: `*** Begin Patch` / `*** Update|Add|Delete File: <경로>` 아래 hunk 줄(' ' 문맥, '-' 지움, '+' 추가) /
+    `*** End Patch`. 실사용 샘플로 확인한 것은 Update뿐이다 (2026-11-09, codex-cli 0.167.0).
+    """
+    response = payload.get("tool_response")
+    code = _PATCH_EXIT.search(response) if isinstance(response, str) else None
+    if code and code.group(1) != "0":
+        return []
+    command = (payload.get("tool_input") or {}).get("command")
+    if not isinstance(command, str):
+        return []
+    files: list[EditFile] = []
+    current = None  # [경로, 종류, 지운 줄, 추가한 줄, patch 줄]
+    for line in command.splitlines() + ["*** End Patch"]:
+        if line.startswith("*** Move to: ") and current:  # 이름 바꾸기: 변경은 새 경로에 귀속한다
+            current[0] = line.removeprefix("*** Move to: ").strip()
+            current[4].append(line)
+            continue
+        header = _PATCH_FILE.match(line)
+        if header or line.startswith("*** End Patch"):
+            if current:
+                path, kind, removed, added, text = current
+                files.append((path, _PATCH_KIND[kind],
+                              [(None if kind == "Add" else "\n".join(removed), "\n".join(added), "\n".join(text))]))
+            current = [header.group(2).strip(), header.group(1), [], [], [line]] if header else None
+            continue
+        if current is None:
+            continue
+        current[4].append(line)
+        if line.startswith("-"):
+            current[2].append(line[1:])
+        elif line.startswith("+"):
+            current[3].append(line[1:])
+    return files
 
 
 def _lines(text: str) -> set[str]:

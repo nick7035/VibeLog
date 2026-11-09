@@ -1,0 +1,10 @@
+{
+  "session_id": "01a1becb-9373-7782-a4d3-96809c4ec349",
+  "turn_id": "01a1becc-7d8d-7441-9463-c1ca2b553eb4",
+  "transcript_path": "C:\\Users\\sdedu\\.codex\\sessions\\2026\\11\\09\\rollout-2026-11-09T14-32-55-01a1becb-9373-7782-a4d3-96809c4ec349.jsonl",
+  "cwd": "C:\\dev\\workspace\\VibeLog",
+  "hook_event_name": "UserPromptSubmit",
+  "model": "gpt-6.1-sol",
+  "permission_mode": "default",
+  "prompt": "tests/test_p1_codex.py 맨 끝에 테스트 하나를 추가해줘.\nsrc/vibelog/providers/codex.py 의 command_exit_code가 transcript 항목에 exit_code가 없을 때\nstatus 값으로 판단하는지(\"failed\" → 1, \"completed\" → 0) 확인하는 테스트야.\ntmp_path에 JSONL 파일을 직접 만들어서 쓰고, 다른 파일은 바꾸지 마.\n다 쓰면 `uv run python -m pytest tests/test_p1_codex.py -q` 를 한 번 실행해서 결과를 알려줘."
+}

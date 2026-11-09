@@ -5,7 +5,7 @@ Claude Code·Codex CLI 작업을 Hook으로 수집해, **실제 코드 변경을
 > "내가 물어본 것 → AI가 바꾼 코드 → 결정과 이유 → 검증 여부 → 남은 일"을 한 노트로 잇는다.
 
 - 1인 개발, 개인 사용 전용 (Windows 11, Python 3.12+, Claude Code 구독)
-- 전체 요구사항: [`docs/PRD.md`](docs/PRD.md) (v1.3)
+- 전체 요구사항: [`docs/PRD.md`](docs/PRD.md) (v1.4)
 - 작업 규칙: [`CLAUDE.md`](CLAUDE.md)
 
 ## 현재 상태
@@ -24,7 +24,7 @@ Claude Code·Codex CLI 작업을 Hook으로 수집해, **실제 코드 변경을
 | M3 | 노트 생성 (`claude -p`, Pydantic 검사, 로컬 Markdown) | 완료 (2026-11-06) |
 | M4 | Notion 게시·동기화 | 완료 (2026-11-06) |
 | M5 | 안정화: 마스킹 강화, 중단·재부팅 복구, 보존 기간, `forget`·`export`·`move` | 완료 (2026-11-09) |
-| P1 | Codex CLI 수집 (turn_id, transcript 종료 코드, 근거 수준 Correlated) | 완료 (2026-11-09) |
+| P1 | Codex CLI 수집 (turn_id, transcript 종료 코드, apply_patch는 Observed·셸 변경은 Correlated) | 완료 (2026-11-09) |
 
 ## 동작 방식
 

@@ -8,6 +8,8 @@ PRD 12장에는 Codex 전용 항목이 없어, 5장 Codex 열과 11장 완료 �
 - `turn_id` → turns.external_turn_id. Stop은 턴 완료, SessionEnd는 세션 종료 (안 오면 2시간 규칙).
 - PostToolUse(Bash)의 종료 코드는 ingest가 `transcript_path` JSONL의 CommandExecution(id = tool_use_id)에서 읽어
   events.exit_code에 넣는다. transcript를 못 읽으면 NULL.
+- 귀속: apply_patch의 패치(tool_input.command)로 바뀐 줄이 모두 설명되면 observed, 셸 명령으로 바뀐 파일은 correlated.
+  스냅샷이 없으면 패치만으로 observed (Claude Edit과 같은 규칙).
 - 노트: 종료 코드가 0이 아니면 실패. Codex 명령인데 종료 코드를 모르면 테스트 로그로 세지 않는다 (검증을 지어내지 않음).
   노트 머리말과 Notion Tool 속성은 "Codex".
 - install-hooks: `~/.codex`가 있으면 `~/.codex/hooks.json`에 등록. 다른 Hook은 그대로, PowerShell에서 실행되는 형식.
@@ -15,6 +17,8 @@ PRD 12장에는 Codex 전용 항목이 없어, 5장 Codex 열과 11장 완료 �
 입력은 `tests/fixtures/codex/`의 실제 Hook 샘플이다.
 - 세션 01a1a574 (0.166.0, 2026-11-04): README 끝에 한 줄 추가(셸 명령) → python --version → 종료 코드 1
 - 세션 01a1bebc (0.167.0, 2026-11-09): test_fail.py 생성 + pytest 실행(종료 코드 1) → python -c print('ok')(0)
+- 세션 01a1becb (0.167.0, 2026-11-09 실사용): apply_patch로 tests/test_p1_codex.py 끝에 테스트 추가.
+  UPS·apply_patch·Stop만 DB에 저장된 Hook 입력에서 꺼냈다 (파일명 시각은 초 단위까지만 실제 값)
 transcript_path는 항상 tmp로 바꾼다 (실제 ~/.codex를 읽지 않는다).
 """
 
@@ -48,13 +52,19 @@ NEW_FAIL = "PostToolUse_Bash_20261109T141639_278604.json"    # Set-Content test_
 NEW_OK = "PostToolUse_Bash_20261109T141649_699512.json"      # python -c print('ok') (exit 0)
 NEW_STOP2 = "Stop_none_20261109T141651_807136.json"
 
+PATCH_UPS = "UserPromptSubmit_none_20261109T143356_000000.json"
+PATCH = "PostToolUse_apply_patch_20261109T143424_000000.json"
+PATCH_STOP = "Stop_none_20261109T143434_000000.json"
+PATCH_FILE = "tests/test_p1_codex.py"
+PATCH_ROOT = "C:/dev/workspace/VibeLog"  # 실사용 세션의 프로젝트 루트 (패치 안의 경로)
+
 
 # ---------- 도우미 ----------
 
-def codex_hook(name: str, proj: Path, transcript: Path | None = None, repeat: int = 1) -> dict:
+def codex_hook(name: str, proj: Path, transcript: Path | None = None, repeat: int = 1, **overrides) -> dict:
     """Codex fixture를 hook.py --provider codex로 실행한다. transcript가 없으면 존재하지 않는 tmp 경로를 넣는다."""
     payload = load_fixture(name, provider="codex", cwd=str(proj),
-                           transcript_path=str(transcript or proj.parent / "no-transcript.jsonl"))
+                           transcript_path=str(transcript or proj.parent / "no-transcript.jsonl"), **overrides)
     for _ in range(repeat):
         result = run_hook(payload, provider="codex")
         assert result.returncode == 0 and result.stdout == b"", name
@@ -165,7 +175,7 @@ def test_disabled_env_skips_codex_events(home, tmp_path):
 
 # ---------- 변경 귀속 ----------
 
-def test_codex_file_changes_are_correlated_never_observed(home, tmp_path):
+def test_codex_shell_file_changes_are_correlated(home, tmp_path):
     proj = codex_repo(tmp_path)
     run_session(OLD, proj, before={OLD_EDIT: append_readme(proj)})
     ingest()
@@ -173,6 +183,68 @@ def test_codex_file_changes_are_correlated_never_observed(home, tmp_path):
     rows = conn.execute("SELECT path, change_type, attribution, patch FROM file_changes").fetchall()
     assert [(r["path"], r["change_type"], r["attribution"]) for r in rows] == [("README.md", "modified", "correlated")]
     assert "+codex hook test" in rows[0]["patch"]
+
+
+def patch_lines(prefix: str) -> list[str]:
+    """실제 apply_patch 패치에서 hunk 줄(prefix ' ' 문맥, '+' 추가)의 내용."""
+    command = load_fixture(PATCH, provider="codex")["tool_input"]["command"]
+    hunk = command.split("@@\n", 1)[1].split("*** End Patch")[0]
+    return [line[1:] for line in hunk.splitlines() if line.startswith(prefix)]
+
+
+def patch_turn(proj: Path, extra_line: str | None = None) -> None:
+    """세션 01a1becb의 턴: 패치 전 파일(문맥 줄) → UPS → 패치 적용(+ extra_line) → apply_patch Hook → Stop."""
+    target = proj / PATCH_FILE
+    codex_hook(PATCH_UPS, proj)
+    lines = patch_lines(" ") + patch_lines("+") + ([extra_line] if extra_line else [])
+    target.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
+    payload = load_fixture(PATCH, provider="codex")
+    command = payload["tool_input"]["command"].replace(PATCH_ROOT, proj.as_posix())
+    codex_hook(PATCH, proj, tool_input={"command": command})
+    codex_hook(PATCH_STOP, proj)
+
+
+def patch_repo(tmp_path: Path) -> Path:
+    proj = codex_repo(tmp_path)
+    (proj / "tests").mkdir()
+    (proj / PATCH_FILE).write_text("\n".join(patch_lines(" ")) + "\n", encoding="utf-8", newline="\n")
+    subprocess.run(["git", "-C", str(proj), "add", "-A"], check=True, capture_output=True)
+    subprocess.run(["git", "-C", str(proj), "-c", "user.name=t", "-c", "user.email=t@example.invalid",
+                    "commit", "-qm", "tests"], check=True, capture_output=True)
+    return proj
+
+
+def test_apply_patch_change_is_observed(home, tmp_path, monkeypatch):
+    proj = patch_repo(tmp_path)
+    patch_turn(proj)
+    ingest()
+    rows = db(home).execute("SELECT path, change_type, attribution FROM file_changes").fetchall()
+    assert [tuple(r) for r in rows] == [(PATCH_FILE, "modified", "observed")]
+
+    _, body, markdown = make_note(monkeypatch, home, "01a1becb")
+    files = [r["desc"] for r in body["refs"].values() if r["type"] == "file_change"]
+    assert len(files) == 1 and "AI가 수정" in files[0]
+    assert "apply_patch" in markdown.split("## 내 메모")[0]  # 머리말이 근거 수준을 바르게 설명한다
+
+
+def test_apply_patch_plus_unexplained_change_is_correlated(home, tmp_path):
+    proj = patch_repo(tmp_path)
+    patch_turn(proj, extra_line="# 패치에 없는 줄")
+    ingest()
+    rows = db(home).execute("SELECT path, attribution FROM file_changes").fetchall()
+    assert [tuple(r) for r in rows] == [(PATCH_FILE, "correlated")]
+
+
+def test_apply_patch_without_snapshot_is_observed_from_patch(home, tmp_path):
+    proj = tmp_path / "plain"  # Git이 아닌 폴더: 스냅샷 없이 패치만 근거
+    (proj / "tests").mkdir(parents=True)
+    (proj / PATCH_FILE).write_text("\n".join(patch_lines(" ")) + "\n", encoding="utf-8")
+    cli("add", str(proj))
+    patch_turn(proj)
+    ingest()
+    [row] = db(home).execute("SELECT path, attribution, patch FROM file_changes").fetchall()
+    assert (row["path"], row["attribution"]) == (PATCH_FILE, "observed")
+    assert "+def test_command_exit_code_falls_back_to_status(tmp_path):" in row["patch"]
 
 
 # ---------- 종료 코드 ----------
@@ -221,7 +293,8 @@ def test_codex_session_note_uses_exit_code_for_verification(home, tmp_path, monk
     assert "Codex" in prompt.split("# 작업 자료", 1)[1]
     assert body["note"]["verification"]["status"] == "실패"
     assert "도구 Codex" in markdown and "도구 Claude" not in markdown
-    assert "이 작업 중 변경" in prompt and "AI가 수정" not in prompt.split("# 작업 자료", 1)[1]
+    files = [r["desc"] for r in body["refs"].values() if r["type"] == "file_change"]
+    assert files and all("이 작업 중 변경" in d and "AI가 수정" not in d for d in files)  # 셸로 만든 파일
 
 
 def test_codex_test_with_unknown_exit_code_is_not_counted_as_run(home, tmp_path, monkeypatch):

@@ -1,0 +1,15 @@
+{
+  "session_id": "01a1becb-9373-7782-a4d3-96809c4ec349",
+  "turn_id": "01a1becc-7d8d-7441-9463-c1ca2b553eb4",
+  "transcript_path": "C:\\Users\\sdedu\\.codex\\sessions\\2026\\11\\09\\rollout-2026-11-09T14-32-55-01a1becb-9373-7782-a4d3-96809c4ec349.jsonl",
+  "cwd": "C:\\dev\\workspace\\VibeLog",
+  "hook_event_name": "PostToolUse",
+  "model": "gpt-6.1-sol",
+  "permission_mode": "default",
+  "tool_name": "apply_patch",
+  "tool_input": {
+    "command": "*** Begin Patch\n*** Update File: C:/dev/workspace/VibeLog/tests/test_p1_codex.py\n@@\n def test_doctor_reports_codex_hooks(codex_home):\n     cli(\"install-hooks\")\n     out = cli(\"doctor\").output\n     assert f\"Codex Hook {len(CODEX_EVENTS)}/{len(CODEX_EVENTS)}\" in out\n+\n+\n+def test_command_exit_code_falls_back_to_status(tmp_path):\n+    from vibelog.providers.codex import command_exit_code\n+\n+    transcript = tmp_path / \"status-only.jsonl\"\n+    transcript.write_text(\n+        \"\\n\".join(\n+            json.dumps({\"payload\": {\"item\": {\n+                \"type\": \"CommandExecution\", \"id\": status, \"status\": status,\n+            }}})\n+            for status in (\"failed\", \"completed\")\n+        ) + \"\\n\",\n+        encoding=\"utf-8\",\n+    )\n+\n+    assert command_exit_code(str(transcript), \"failed\") == 1\n+    assert command_exit_code(str(transcript), \"completed\") == 0\n*** End Patch"
+  },
+  "tool_response": "Exit code: 0\nWall time: 9.4 seconds\nOutput:\nSuccess. Updated the following files:\nM C:/dev/workspace/VibeLog/tests/test_p1_codex.py\n",
+  "tool_use_id": "exec-c56a2816-6237-4cd0-ac82-e5eac6b39114"
+}

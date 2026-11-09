@@ -1,6 +1,14 @@
-# VibeLog PRD v1.3 (1인 개발판)
+# VibeLog PRD v1.4 (1인 개발판)
 
 Nov 9, 2026 · @지욱
+
+## v1.3 대비 변경 요약 (v1.4)
+
+Codex의 apply\_patch 파일 수정을 근거로 씁니다. 실사용(codex-cli 0.167.0)에서 apply\_patch가 PostToolUse(`tool_name: "apply_patch"`)로 오고 `tool_input.command`에 패치 전문이 들어 있음을 확인했습니다. Claude Edit처럼 diff와 대조할 수 있으므로 Codex 변경도 Observed가 될 수 있습니다.
+
+| 항목 | v1.3 | v1.4 | 이유 |
+| --- | --- | --- | --- |
+| Codex 근거 수준 | 모두 Correlated (Git diff만) | apply\_patch로 고친 파일은 Observed, 셸 명령으로 바뀐 파일은 Correlated | apply\_patch 패치 전문이 Hook에 남음 |
 
 ## v1.2 대비 변경 요약 (v1.3)
 
@@ -112,17 +120,17 @@ CLI Hook (Claude Code·Codex) → hook.py (마스킹·Git 스냅샷) → spool/*
 
 ## 5. 수집: Claude Code와 Codex의 차이
 
-두 도구는 Hook으로 잡을 수 있는 것이 다르기 때문에, 노트의 근거 수준도 다릅니다. Codex는 파일 수정의 변경 전후 내용이 Hook에 남지 않아 Git diff가 유일한 코드 근거입니다.
+두 도구는 Hook으로 잡을 수 있는 것이 다르기 때문에, 노트의 근거 수준도 다릅니다. Codex는 apply\_patch로 고친 파일만 패치가 Hook에 남고, 셸 명령으로 바꾼 파일은 Git diff가 유일한 코드 근거입니다.
 
 | 항목 | Claude Code (P0) | Codex CLI (P1) |
 | --- | --- | --- |
 | 설정 파일 | `~/.claude/settings.json` hooks | `~/.codex/hooks.json` |
 | 사용 이벤트 | SessionStart, UserPromptSubmit, PostToolUse, Stop, SessionEnd | SessionStart, UserPromptSubmit, PostToolUse, Stop, SessionEnd (0.167.0에서 `/quit` 시 `reason: "other"`로 옴. 안 오는 경우는 2시간 규칙으로 닫음) |
 | 턴 식별 | `prompt_id` 제공 (UserPromptSubmit·PostToolUse·PostToolUseFailure·Stop·SessionEnd에 있음, SessionStart에는 없을 수 있음) → `external_turn_id`로 저장. 순서용 ordinal은 워커가 UserPromptSubmit마다 부여 | `turn_id` 제공 (UserPromptSubmit·PostToolUse·Stop에 있음, SessionStart에는 없음) → `external_turn_id`로 저장 |
-| 파일 수정 근거 | PostToolUse의 Edit/Write/MultiEdit `tool_input` (변경 전후 문자열) + Git diff | Git diff만. 파일 수정이 셸 스크립트로 실행되면 PostToolUse `tool_name: "Bash"`의 명령으로만 남고 변경 전후 내용은 없음 (0.167.0에서 새 파일 생성도 `Set-Content` 셸 명령으로 실행됨. apply\_patch 사용 시 동작은 미확인) |
+| 파일 수정 근거 | PostToolUse의 Edit/Write/MultiEdit `tool_input` (변경 전후 문자열) + Git diff | PostToolUse `tool_name: "apply_patch"`의 `tool_input.command` (패치 전문: `*** Update File: <절대 경로>` 아래 ' '·'-'·'+' hunk 줄, `tool_response`는 `Exit code: 0 …`) + Git diff. 파일 수정이 셸 스크립트로 실행되면 PostToolUse `tool_name: "Bash"`의 명령으로만 남고 변경 전후 내용은 없음 (0.167.0에서 새 파일 생성은 `Set-Content` 셸 명령으로 실행됨. 실사용 샘플로 확인한 패치는 Update File뿐) |
 | 명령 실행 근거 | PostToolUse Bash (테스트 로그 포함) | PostToolUse Bash. 단, 실패 이벤트가 없고 PostToolUse에 종료 코드가 없음(0.166.0에서는 실패 시 `tool_response`가 `""`, 0.167.0에서는 실패 출력이 그대로 들어옴). 종료 코드는 `transcript_path` JSONL의 `item.type: "CommandExecution"` 항목의 `exit_code`·`status`에서 읽고, 그 `id`가 Hook의 `tool_use_id`와 같음. 워커가 ingest 때 읽어 `events.exit_code`에 넣고, 못 읽으면 결과를 모르는 명령으로 보고 테스트 로그로 세지 않음 |
 | AI 답변 | Stop의 `last_assistant_message` (설치 버전에서 확인 필요), 없으면 `transcript_path`의 JSONL에서 마지막 assistant 메시지 | Stop의 `last_assistant_message` |
-| 근거 수준 | 높음 (Observed) | 중간 (Correlated) |
+| 근거 수준 | 높음 (Observed) | apply\_patch 변경은 Observed, 셸 명령 변경은 Correlated |
 
 **Codex 주의사항** (codex-cli 0.166.0 M0 샘플, 0.167.0 재수집 샘플(2026-11-09) `tests/fixtures/codex/`에서 확인. transcript는 `item_completed`·`task_started`·`task_complete` 줄만 남긴 `transcript_*.jsonl`)
 
@@ -175,8 +183,8 @@ git write-tree    # → 트리 해시를 이벤트에 기록
 
 | 등급 | 조건 | 노트 표기 |
 | --- | --- | --- |
-| Observed | diff의 변경이 같은 턴 Claude Edit/Write `tool_input`과 일치 | "AI가 수정" |
-| Correlated | 턴 안에서 바뀌었지만 도구 입력으로 확인 불가 (Codex, Bash로 생성된 파일) | "이 작업 중 변경" |
+| Observed | diff의 변경이 같은 턴 Claude Edit/Write `tool_input` 또는 Codex apply\_patch 패치와 일치 | "AI가 수정" |
+| Correlated | 턴 안에서 바뀌었지만 도구 입력으로 확인 불가 (셸 명령으로 생성·수정된 파일) | "이 작업 중 변경" |
 | Uncertain | 같은 리포에 동시 세션이 있거나, 턴 사이에 내가 직접 고친 흔적 | "관련 추정" |
 
 **예외 처리**
