@@ -547,11 +547,13 @@ def test_since_scope_makes_note_from_recent_turns(home, tmp_path, monkeypatch, n
 START_ONLY = "SessionStart_none_20261104T161144_627062.json"  # 세션 27978184: 턴 없이 시작만 함
 
 
-def session_line(output: str, prefix: str) -> str:
-    return next(line for line in output.splitlines() if line.startswith(prefix))
+def session_line(output: str, session: str) -> str:
+    return next(line for line in output.splitlines() if f"  {session}  " in line)
 
 
-def test_sessions_lists_recent_sessions_with_counts_and_note_status(home, tmp_path, monkeypatch, note_mod):
+def test_sessions_lists_recent_sessions_one_line_each(home, tmp_path, monkeypatch, note_mod):
+    """세션마다 한 줄: 시작 시각, 세션 id(--session에 씀), 프로젝트, 도구(진행 중이면 *), 노트 상태,
+    노트 제목(Notion 페이지와 같음) 또는 노트가 없으면 첫 질문."""
     proj = t1_session(tmp_path)
     for name in (Q_UPS, Q_STOP, Q_END):
         hook(name, proj)
@@ -562,18 +564,15 @@ def test_sessions_lists_recent_sessions_with_counts_and_note_status(home, tmp_pa
     output = cli("sessions").output
 
     noted = session_line(output, "afa7e60d")
-    for text in ("proj", "종료", "턴 1", "변경 3", "노트 draft", "PRD를 docs/로 옮기고"):
+    for text in ("proj", "Claude ", "draft", "PRD를 docs로 옮기고 단계 갱신"):
         assert text in noted, noted
+    assert "PRD를 docs/로 옮기고" not in noted  # 노트가 있으면 질문 대신 노트 제목
     asked = session_line(output, "284662ec")
-    for text in ("턴 1", "변경 0", "노트 -", "안녕"):
+    for text in ("proj", " - ", "안녕"):
         assert text in asked, asked
     assert "27978184" not in output  # 턴이 없는 세션은 노트를 만들 수 없으니 보여주지 않는다
-
-    # Notion 페이지와 맞춰 볼 수 있게 노트 제목을 세션 바로 아래 줄에 보여준다
-    lines = output.splitlines()
-    below = lines[lines.index(noted) + 1]
-    assert below.strip() == "└ 노트: PRD를 docs로 옮기고 단계 갱신"
-    assert "└ 노트:" not in lines[lines.index(asked) + 1]
+    assert len(output.splitlines()) == 2  # 세션당 한 줄, 노트 제목 줄 없음
+    assert "Claude*" not in output  # 둘 다 종료된 세션
 
     # 최근 세션이 먼저, --limit으로 개수 제한
     assert output.index("284662ec") < output.index("afa7e60d")

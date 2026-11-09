@@ -423,7 +423,7 @@ def test_sessions_list_shows_tool(home, tmp_path):
     run_hooks(["UserPromptSubmit_none_20261104T161231_446069.json"], proj)  # Claude 세션 284662ec
     ingest()
     output = cli("sessions").output
-    [codex_line] = [l for l in output.splitlines() if l.startswith(NEW)]
-    [claude_line] = [l for l in output.splitlines() if l.startswith("284662ec")]
-    assert "Codex" in codex_line and "Claude" not in codex_line
-    assert "Claude" in claude_line and "Codex" not in claude_line
+    [codex_line] = [l for l in output.splitlines() if f"  {NEW}  " in l]
+    [claude_line] = [l for l in output.splitlines() if "  284662ec  " in l]
+    assert "Codex " in codex_line and "Claude" not in codex_line  # SessionEnd로 종료
+    assert "Claude*" in claude_line and "Codex" not in claude_line  # 질문만 하고 진행 중

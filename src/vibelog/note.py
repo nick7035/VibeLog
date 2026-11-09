@@ -255,7 +255,7 @@ def list_sessions(conn, limit: int) -> list[dict]:
             "changes": _ai_change_count(conn, _session_turns(conn, r["id"])),
             "note": note["status"] if note else "-",
             "title": json.loads(note["body_json"])["note"]["title"] if note and note["body_json"] else None,
-            "question": " ".join((r["first_prompt"] or "").split())[:40],
+            "question": " ".join((r["first_prompt"] or "").split())[:200],  # 화면 길이는 cli가 자른다
         })
     return out
 
