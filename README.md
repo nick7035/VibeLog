@@ -10,10 +10,10 @@ Claude Code·Codex CLI 작업을 Hook으로 수집해, **실제 코드 변경을
 
 ## 현재 상태
 
-**MVP(M0~M5) 완료, P1 Codex 수집 진행 중.** 2026-11-04부터 실제 프로젝트에서 수집을 켜 두고 있다.
+**MVP(M0~M5)와 P1 Codex 수집 완료.** 2026-11-04부터 실제 프로젝트에서 수집을 켜 두고 있다.
 노트는 로컬 Markdown(`%LOCALAPPDATA%\VibeLog\notes\`)으로 나오고, `vibelog notion-setup` 후에는 Notion에 Draft로 올라간다.
 
-아래 "사용법"의 명령은 모두 동작한다. Codex CLI 수집은 코드가 들어갔고(`~/.codex`가 있으면 `install-hooks`가 함께 등록), 실사용 확인 중이다.
+아래 "사용법"의 명령은 모두 동작한다. Codex CLI도 수집한다(`~/.codex`가 있으면 `install-hooks`가 함께 등록, Codex에서 Hook 신뢰 승인 필요).
 실제 Hook 입력 fixture는 `tests/fixtures/claude/`, `tests/fixtures/codex/`에 있다.
 
 | 단계 | 내용 | 상태 |
@@ -24,7 +24,7 @@ Claude Code·Codex CLI 작업을 Hook으로 수집해, **실제 코드 변경을
 | M3 | 노트 생성 (`claude -p`, Pydantic 검사, 로컬 Markdown) | 완료 (2026-11-06) |
 | M4 | Notion 게시·동기화 | 완료 (2026-11-06) |
 | M5 | 안정화: 마스킹 강화, 중단·재부팅 복구, 보존 기간, `forget`·`export`·`move` | 완료 (2026-11-09) |
-| P1 | Codex CLI 수집 | 진행 중 |
+| P1 | Codex CLI 수집 (turn_id, transcript 종료 코드, 근거 수준 Correlated) | 완료 (2026-11-09) |
 
 ## 동작 방식
 

@@ -321,3 +321,21 @@ def test_doctor_reports_codex_hooks(codex_home):
     cli("install-hooks")
     out = cli("doctor").output
     assert f"Codex Hook {len(CODEX_EVENTS)}/{len(CODEX_EVENTS)}" in out
+
+
+def test_command_exit_code_falls_back_to_status(tmp_path):
+    from vibelog.providers.codex import command_exit_code
+
+    transcript = tmp_path / "status-only.jsonl"
+    transcript.write_text(
+        "\n".join(
+            json.dumps({"payload": {"item": {
+                "type": "CommandExecution", "id": status, "status": status,
+            }}})
+            for status in ("failed", "completed")
+        ) + "\n",
+        encoding="utf-8",
+    )
+
+    assert command_exit_code(str(transcript), "failed") == 1
+    assert command_exit_code(str(transcript), "completed") == 0
