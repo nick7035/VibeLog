@@ -34,7 +34,7 @@ from pydantic import ValidationError
 
 from vibelog import db
 from vibelog import hook as redact  # 제외 경로·마스킹 규칙은 Hook과 같은 것을 쓴다
-from vibelog.schema import Claim, Note, prompt_schema
+from vibelog.schema import CRITERIA, MAX_CRITERION, Claim, Note, RubricItem, prompt_schema
 
 PROMPT_TEMPLATE = Path(__file__).resolve().parents[2] / "prompts" / "note.md"
 READONLY_TOOLS = "Read,Grep,Glob"
@@ -526,10 +526,10 @@ def parse(text: str) -> Note:
     fenced = re.search(r"```(?:json)?\s*\n(.*?)```", s, re.S)
     if fenced:
         s = fenced.group(1)
-    start, end = s.find("{"), s.rfind("}")
-    if start < 0 or end < start:
+    start = s.find("{")
+    if start < 0:
         raise ValueError(f"출력에 JSON 객체가 없음: {_clip(text, 200)}")
-    data = json.loads(s[start:end + 1])
+    data, _ = json.JSONDecoder().raw_decode(s, start)  # 첫 객체만 읽는다. 뒤에 붙은 설명은 버린다
     if not isinstance(data, dict):
         raise ValueError("출력이 JSON 객체가 아님")
     return Note.model_validate(redact.mask(data))
@@ -556,6 +556,17 @@ def check(note: Note, material: Material) -> Note:
         detail = v.detail if v.status == status else \
             f"마지막 테스트 실행({last})이 {'통과' if passed else '실패'}했습니다."
     v.status, v.detail, v.evidence_refs, v.inferred = status, detail, cited, False
+
+    if not material.questions:  # 질문 없는 범위는 채점하지 않는다
+        note.prompt_review = None
+    if pr := note.prompt_review:
+        given = {}
+        for item in pr.rubric:
+            item.score = max(0, min(MAX_CRITERION, item.score))
+            given.setdefault(item.criterion, item)
+        pr.rubric = [given.get(c) or RubricItem(criterion=c, score=0, comment="평가 없음", inferred=True)
+                     for c in CRITERIA]
+        pr.total = sum(item.score for item in pr.rubric)
     return note
 
 
@@ -629,6 +640,22 @@ def render(note: Note, material: Material, note_id: str, project_name: str) -> s
 
     out += ["### 남은 일", ""]
     out += [f"- {s.text}{_refs(s)}" for s in note.next_steps] or ["- (없음)"]
+    out.append("")
+
+    out += ["### 프롬프트 점수", ""]
+    if pr := note.prompt_review:
+        out += [f"**{pr.total} / 100**", ""]
+        out += [f"- **{r.criterion}** {r.score}/{MAX_CRITERION} — {r.comment}{_refs(r)}" for r in pr.rubric]
+        out += ["", "**잘한 점**", ""]
+        out += [f"- {s.text}{_refs(s)}" for s in pr.strengths] or ["- (없음)"]
+        out += ["", "**개선할 점**", ""]
+        for imp in pr.improvements:
+            out += [f"- {imp.issue}{_refs(imp)}", f"  - 이렇게: {imp.suggestion}"]
+        out += ["- (없음)"] if not pr.improvements else []
+        if pr.better_prompt.strip():
+            out += ["", "**다시 쓴 예시 프롬프트**", "", _fence(pr.better_prompt.strip())]
+    else:
+        out.append("- (채점 없음)")
     out.append("")
 
     out += ["### 근거 목록", ""]

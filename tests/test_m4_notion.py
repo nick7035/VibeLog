@@ -341,7 +341,7 @@ def test_note_is_published_as_draft_with_memo_above_ai_toggle(hub, home, tmp_pat
     assert _plain(top[2]["toggle"]["rich_text"]) == "AI 노트 · VibeLog 자동 생성"
     headings = [_plain(b["heading_2"]["rich_text"]) for b in hub.tree(top[2]["id"]) if b["type"] == "heading_2"]
     assert headings == ["요약", "내가 한 질문", "작업 흐름", "변경 파일", "구조와 데이터 흐름", "핵심 코드", "결정과 이유",
-                        "시도와 실패", "검증", "남은 일", "근거 목록"]
+                        "시도와 실패", "검증", "남은 일", "프롬프트 점수", "근거 목록"]
 
 
 def test_markdown_structure_becomes_notion_blocks(api):

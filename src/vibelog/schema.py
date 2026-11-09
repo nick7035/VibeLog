@@ -58,6 +58,30 @@ class Verification(Claim):
     detail: str
 
 
+CRITERIA = ("목표 명확성", "맥락·제약 제공", "범위 적절성", "완료 기준", "재지시 적음")
+MAX_CRITERION = 20
+
+
+class RubricItem(Claim):
+    criterion: Literal["목표 명확성", "맥락·제약 제공", "범위 적절성", "완료 기준", "재지시 적음"]
+    score: int = Field(description="0~20점")
+    comment: str = Field(description="이 점수를 준 이유 (어느 질문의 어떤 표현 때문인지)")
+
+
+class Improvement(Claim):
+    issue: str = Field(description="질문의 문제점")
+    suggestion: str = Field(description="어떻게 고쳐 쓰면 되나")
+
+
+class PromptReview(_Model):
+    """내 질문(프롬프트) 채점 (PRD 7장 "프롬프트 점수"). total은 note.check가 rubric에서 계산한다."""
+    rubric: list[RubricItem] = Field(description="루브릭 5항목 각각 하나씩")
+    strengths: list[Statement] = Field(description="잘한 점")
+    improvements: list[Improvement] = Field(description="개선할 점")
+    better_prompt: str = Field(description="이 작업을 다시 시킨다면 쓸 만한 예시 프롬프트 1개")
+    total: SkipJsonSchema[int] = 0
+
+
 class Note(_Model):
     title: str
     goal: Statement
@@ -70,6 +94,7 @@ class Note(_Model):
     mistakes: list[Mistake] = Field(description="시도와 실패")
     verification: Verification
     next_steps: list[Statement] = Field(description="남은 일")
+    prompt_review: PromptReview | None = Field(default=None, description="내 질문(프롬프트) 채점과 피드백")
 
     def claims(self) -> Iterator[tuple[str, Claim]]:
         """(필드 경로, 주장)을 노트 순서대로."""
@@ -85,6 +110,10 @@ class Note(_Model):
         yield "verification", self.verification
         for i, c in enumerate(self.next_steps):
             yield f"next_steps[{i}]", c
+        if self.prompt_review:
+            for field in ("rubric", "strengths", "improvements"):
+                for i, c in enumerate(getattr(self.prompt_review, field)):
+                    yield f"prompt_review.{field}[{i}]", c
 
 
 def prompt_schema() -> dict:
