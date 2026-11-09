@@ -1,0 +1,10 @@
+{
+  "session_id": "01a1bebc-7acd-7593-a738-7eb67291ef90",
+  "turn_id": "01a1bebc-95a2-7782-8f58-42130cef2772",
+  "transcript_path": "C:\\Users\\sdedu\\.codex\\sessions\\2026\\11\\09\\rollout-2026-11-09T14-16-25-01a1bebc-7acd-7593-a738-7eb67291ef90.jsonl",
+  "cwd": "C:\\Users\\sdedu\\AppData\\Local\\Temp\\claude\\d513ab6c3eb0b1e4\\692b45d0-6758-4317-8e1e-0fdb4464c07c\\scratchpad\\codex-fixture",
+  "hook_event_name": "UserPromptSubmit",
+  "model": "gpt-6.1-sol",
+  "permission_mode": "default",
+  "prompt": "test_fail.py 파일을 만들어서 `def test_x(): assert 1 == 2` 를 넣고, `python -m pytest test_fail.py` 를 한 번만 실행해줘. 실패해도 고치지 마."
+}

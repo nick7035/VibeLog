@@ -119,12 +119,12 @@ CLI Hook (Claude Code·Codex) → hook.py (마스킹·Git 스냅샷) → spool/*
 | 설정 파일 | `~/.claude/settings.json` hooks | `~/.codex/hooks.json` |
 | 사용 이벤트 | SessionStart, UserPromptSubmit, PostToolUse, Stop, SessionEnd | SessionStart, UserPromptSubmit, PostToolUse, Stop (SessionEnd 이벤트는 있으나 `/quit` 시 샘플이 오지 않아 쓰지 않음) |
 | 턴 식별 | `prompt_id` 제공 (UserPromptSubmit·PostToolUse·PostToolUseFailure·Stop·SessionEnd에 있음, SessionStart에는 없을 수 있음) → `external_turn_id`로 저장. 순서용 ordinal은 워커가 UserPromptSubmit마다 부여 | `turn_id` 제공 (UserPromptSubmit·PostToolUse·Stop에 있음, SessionStart에는 없음) → `external_turn_id`로 저장 |
-| 파일 수정 근거 | PostToolUse의 Edit/Write/MultiEdit `tool_input` (변경 전후 문자열) + Git diff | Git diff만. 파일 수정이 셸 스크립트로 실행되면 PostToolUse `tool_name: "Bash"`의 명령으로만 남고 변경 전후 내용은 없음 (apply\_patch 사용 시 동작은 미확인) |
-| 명령 실행 근거 | PostToolUse Bash (테스트 로그 포함) | PostToolUse Bash. 단, 실패 이벤트가 없고 PostToolUse에 종료 코드가 없음(실패 시 `tool_response`가 `""`). 종료 코드는 `transcript_path` JSONL의 `item.type: "CommandExecution"` 항목의 `exit_code`·`status`에서 읽고, 그 `id`가 Hook의 `tool_use_id`와 같음 |
+| 파일 수정 근거 | PostToolUse의 Edit/Write/MultiEdit `tool_input` (변경 전후 문자열) + Git diff | Git diff만. 파일 수정이 셸 스크립트로 실행되면 PostToolUse `tool_name: "Bash"`의 명령으로만 남고 변경 전후 내용은 없음 (0.167.0에서 새 파일 생성도 `Set-Content` 셸 명령으로 실행됨. apply\_patch 사용 시 동작은 미확인) |
+| 명령 실행 근거 | PostToolUse Bash (테스트 로그 포함) | PostToolUse Bash. 단, 실패 이벤트가 없고 PostToolUse에 종료 코드가 없음(0.166.0에서는 실패 시 `tool_response`가 `""`, 0.167.0에서는 실패 출력이 그대로 들어옴). 종료 코드는 `transcript_path` JSONL의 `item.type: "CommandExecution"` 항목의 `exit_code`·`status`에서 읽고, 그 `id`가 Hook의 `tool_use_id`와 같음 |
 | AI 답변 | Stop의 `last_assistant_message` (설치 버전에서 확인 필요), 없으면 `transcript_path`의 JSONL에서 마지막 assistant 메시지 | Stop의 `last_assistant_message` |
 | 근거 수준 | 높음 (Observed) | 중간 (Correlated) |
 
-**Codex 주의사항** (codex-cli 0.166.0, M0 샘플 `tests/fixtures/codex/`에서 확인)
+**Codex 주의사항** (codex-cli 0.166.0 M0 샘플, 0.167.0 재수집 샘플(2026-11-09) `tests/fixtures/codex/`에서 확인. transcript는 `item_completed`·`task_started`·`task_complete` 줄만 남긴 `transcript_*.jsonl`)
 
 - Hook 명령은 PowerShell로 실행됩니다. `"C:/…/python.exe" "…"`처럼 따옴표로 시작하면 PowerShell 파서 오류로 Hook이 실패합니다. 공백 없는 경로를 따옴표 없이 쓰거나 앞에 `& `를 붙입니다.
 - `hooks.json`을 바꾸면 Codex TUI에서 Hook 신뢰(review/trust)를 다시 받아야 실행됩니다.

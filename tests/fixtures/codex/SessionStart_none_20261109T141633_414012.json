@@ -1,0 +1,9 @@
+{
+  "session_id": "01a1bebc-7acd-7593-a738-7eb67291ef90",
+  "transcript_path": "C:\\Users\\sdedu\\.codex\\sessions\\2026\\11\\09\\rollout-2026-11-09T14-16-25-01a1bebc-7acd-7593-a738-7eb67291ef90.jsonl",
+  "cwd": "C:\\Users\\sdedu\\AppData\\Local\\Temp\\claude\\d513ab6c3eb0b1e4\\692b45d0-6758-4317-8e1e-0fdb4464c07c\\scratchpad\\codex-fixture",
+  "hook_event_name": "SessionStart",
+  "model": "gpt-6.1-sol",
+  "permission_mode": "default",
+  "source": "startup"
+}
