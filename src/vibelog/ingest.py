@@ -5,6 +5,8 @@
 규칙:
 - 스풀 파일은 파일명(ULID = 수집 순서) 순으로 처리한다. 시간 필드로 정렬하지 않는다.
 - source_fingerprint = SHA-256(provider, session_id, event_name, turn 식별자, canonical JSON). 이미 있으면 건너뛴다.
+- provider별 정규화는 providers/ (claude: prompt_id, codex: turn_id를 턴 식별자로). Codex 명령 종료 코드는
+  정규화 단계에서 transcript로 읽어 events.exit_code에 넣는다.
 - UserPromptSubmit마다 새 턴(ordinal = 세션의 마지막 번호 + 1). Stop은 턴 완료, SessionEnd는 세션 종료.
   단, 같은 prompt_id의 UserPromptSubmit(작업 중 보낸 메시지)과 `<task-notification>` 알림은 새 턴이 아니다 (_turn 참고).
 - 종료된 세션에 이벤트가 다시 오면 같은 세션을 다시 연다 (status=active, ended_at 비움).
@@ -36,9 +38,9 @@ from pathlib import Path
 
 from vibelog import db, snapshot
 from vibelog import hook as redact  # 제외 경로·마스킹 규칙은 Hook과 같은 것을 쓴다
-from vibelog.providers import claude
+from vibelog.providers import claude, codex
 
-PROVIDERS = {"claude": claude.normalize}  # codex는 P1. 그 전까지 spool/codex는 건드리지 않는다
+PROVIDERS = {"claude": claude.normalize, "codex": codex.normalize}
 IDLE_END = timedelta(hours=2)
 PAYLOAD_DAYS = 90       # PRD 8장 보존 기간
 NOTE_TMP_DAYS = 30
@@ -109,9 +111,9 @@ def ingest_record(conn: sqlite3.Connection, provider: str, normalize, record: di
 
     conn.execute(
         "INSERT INTO events (id, session_id, turn_id, external_turn_id, event_name, tool_name, payload_json,"
-        " source_fingerprint, received_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        " source_fingerprint, received_at, exit_code) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (record["id"], session["id"], turn_id, ev.turn_key, ev.event_name, ev.tool_name,
-         json.dumps(payload, ensure_ascii=False), fp, received_at),
+         json.dumps(payload, ensure_ascii=False), fp, received_at, ev.exit_code),
     )
     _apply_snapshot(conn, session, turn_id, created, ev, record)
     if ev.event_name == "SessionEnd":

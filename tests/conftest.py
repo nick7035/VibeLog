@@ -89,14 +89,14 @@ def make_repo(path: Path, n_files: int = 1) -> Path:
 
 # ---------- 실행 ----------
 
-def run_hook(payload: dict | bytes, env_extra: dict | None = None) -> subprocess.CompletedProcess:
+def run_hook(payload: dict | bytes, env_extra: dict | None = None, provider: str = "claude") -> subprocess.CompletedProcess:
     """hook.py를 실제 CLI처럼 별도 프로세스로 실행한다."""
     data = payload if isinstance(payload, bytes) else json.dumps(payload, ensure_ascii=False).encode("utf-8")
     env = os.environ.copy()
     env.pop("VIBELOG_DISABLE", None)
     env.update(env_extra or {})
     return subprocess.run(
-        [sys.executable, str(HOOK), "--provider", "claude"],
+        [sys.executable, str(HOOK), "--provider", provider],
         input=data, capture_output=True, env=env, shell=False, timeout=10,
     )
 

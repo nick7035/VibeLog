@@ -120,7 +120,7 @@ CLI Hook (Claude Code·Codex) → hook.py (마스킹·Git 스냅샷) → spool/*
 | 사용 이벤트 | SessionStart, UserPromptSubmit, PostToolUse, Stop, SessionEnd | SessionStart, UserPromptSubmit, PostToolUse, Stop, SessionEnd (0.167.0에서 `/quit` 시 `reason: "other"`로 옴. 안 오는 경우는 2시간 규칙으로 닫음) |
 | 턴 식별 | `prompt_id` 제공 (UserPromptSubmit·PostToolUse·PostToolUseFailure·Stop·SessionEnd에 있음, SessionStart에는 없을 수 있음) → `external_turn_id`로 저장. 순서용 ordinal은 워커가 UserPromptSubmit마다 부여 | `turn_id` 제공 (UserPromptSubmit·PostToolUse·Stop에 있음, SessionStart에는 없음) → `external_turn_id`로 저장 |
 | 파일 수정 근거 | PostToolUse의 Edit/Write/MultiEdit `tool_input` (변경 전후 문자열) + Git diff | Git diff만. 파일 수정이 셸 스크립트로 실행되면 PostToolUse `tool_name: "Bash"`의 명령으로만 남고 변경 전후 내용은 없음 (0.167.0에서 새 파일 생성도 `Set-Content` 셸 명령으로 실행됨. apply\_patch 사용 시 동작은 미확인) |
-| 명령 실행 근거 | PostToolUse Bash (테스트 로그 포함) | PostToolUse Bash. 단, 실패 이벤트가 없고 PostToolUse에 종료 코드가 없음(0.166.0에서는 실패 시 `tool_response`가 `""`, 0.167.0에서는 실패 출력이 그대로 들어옴). 종료 코드는 `transcript_path` JSONL의 `item.type: "CommandExecution"` 항목의 `exit_code`·`status`에서 읽고, 그 `id`가 Hook의 `tool_use_id`와 같음 |
+| 명령 실행 근거 | PostToolUse Bash (테스트 로그 포함) | PostToolUse Bash. 단, 실패 이벤트가 없고 PostToolUse에 종료 코드가 없음(0.166.0에서는 실패 시 `tool_response`가 `""`, 0.167.0에서는 실패 출력이 그대로 들어옴). 종료 코드는 `transcript_path` JSONL의 `item.type: "CommandExecution"` 항목의 `exit_code`·`status`에서 읽고, 그 `id`가 Hook의 `tool_use_id`와 같음. 워커가 ingest 때 읽어 `events.exit_code`에 넣고, 못 읽으면 결과를 모르는 명령으로 보고 테스트 로그로 세지 않음 |
 | AI 답변 | Stop의 `last_assistant_message` (설치 버전에서 확인 필요), 없으면 `transcript_path`의 JSONL에서 마지막 assistant 메시지 | Stop의 `last_assistant_message` |
 | 근거 수준 | 높음 (Observed) | 중간 (Correlated) |
 
@@ -229,7 +229,7 @@ SQLite 파일 하나(`%LOCALAPPDATA%\VibeLog\vibelog.db`)가 원본이고 Notion
 | projects | id, root\_path, repo\_fingerprint, name, capture\_enabled, snapshot\_enabled | root\_path UNIQUE, repo\_fingerprint 인덱스 |
 | sessions | id, project\_id, provider, external\_session\_id, started\_at, ended\_at, status | (provider, external\_session\_id) UNIQUE |
 | turns | id, session\_id, ordinal, external\_turn\_id, prompt\_text, assistant\_text, tree\_before, tree\_after, status | (session\_id, ordinal) UNIQUE |
-| events | id, session\_id, turn\_id, event\_name, tool\_name, payload\_json, source\_fingerprint, received\_at | source\_fingerprint UNIQUE |
+| events | id, session\_id, turn\_id, event\_name, tool\_name, payload\_json, source\_fingerprint, received\_at, exit\_code | source\_fingerprint UNIQUE. exit\_code는 Codex 명령 종료 코드(transcript에서 읽음, 모르면 NULL) |
 | file\_changes | id, turn\_id, path, change\_type, patch, attribution(observed/correlated/uncertain/user) |  |
 | notes | id, project\_id, scope\_json, body\_json, status(pending/draft/published), notion\_page\_id, content\_hash, created\_at | notion\_page\_id UNIQUE |
 | note\_evidence | note\_id, ref\_id, ref\_type(event/file\_change), claim |  |

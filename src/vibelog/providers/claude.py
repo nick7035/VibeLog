@@ -17,6 +17,7 @@ class Event:
     prompt: str | None            # UserPromptSubmit
     assistant_text: str | None    # Stop
     is_notification: bool = False  # 사용자 질문이 아니라 Claude Code가 보낸 알림 (직전 턴에 이어 붙인다)
+    exit_code: int | None = None   # 명령 종료 코드를 알 때만 (Codex: transcript에서 읽음)
 
 
 # 백그라운드 작업이 끝나면 Claude Code가 이 태그로 시작하는 UserPromptSubmit을 새 prompt_id로 보낸다 (2026-11-04 실사용 확인)

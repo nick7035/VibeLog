@@ -35,7 +35,7 @@ from vibelog import note as note_mod
 API = "https://api.notion.com/v1/"
 VERSION = "2026-03-11"
 KEYRING_SERVICE, KEYRING_USER = "vibelog", "notion"
-TOOL = "Claude"            # Codex 수집은 P1
+TOOL = "Claude"            # body_json에 tool이 없는 노트(P1 이전)의 Tool 속성
 TIMEOUT_S = 30
 MAX_RETRIES = 5
 FIRST_BACKOFF_S = 0.5
@@ -354,7 +354,7 @@ def _note_properties(row: sqlite3.Row, project_page: str) -> dict:
     return {
         "Title": {"title": _title(redact.mask_text(body["note"]["title"]))},
         "Project": {"relation": [{"id": project_page}]},
-        "Tool": {"select": {"name": TOOL}},
+        "Tool": {"select": {"name": body.get("tool", TOOL)}},
         "Verification": {"select": {"name": body["note"]["verification"]["status"]}},
         "Created": {"date": {"start": _local_day(row["created_at"])}},
         "VibeLog ID": {"rich_text": [_text(row["id"])]},

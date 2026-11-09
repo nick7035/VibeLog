@@ -278,6 +278,7 @@ class Material:
     tests: list[str]                        # 테스트 실행 근거 ID (시간순)
     scope_text: str
     limited: bool                           # 스냅샷 없는 턴이 있음 → 코드 근거 제한
+    tool: str = "Claude"                    # 노트 머리말·Notion Tool 속성. 범위의 세션이 모두 Codex일 때만 "Codex"
 
 
 def _clip(text: str | None, limit: int) -> str:
@@ -334,7 +335,7 @@ def gather(conn, project: sqlite3.Row, scope: dict) -> Material:
     extra = redact.load_ignore(root)
     turn_ids = scope["turn_ids"]
     turns = conn.execute(
-        f"SELECT t.*, s.external_session_id FROM turns t JOIN sessions s ON s.id = t.session_id"
+        f"SELECT t.*, s.external_session_id, s.provider FROM turns t JOIN sessions s ON s.id = t.session_id"
         f" WHERE t.id IN ({_in(turn_ids)}) ORDER BY s.started_at, t.ordinal", turn_ids).fetchall() if turn_ids else []
 
     refs: dict[str, Ref] = {}
@@ -348,21 +349,27 @@ def gather(conn, project: sqlite3.Row, scope: dict) -> Material:
 
     questions, tests = [], []
     limited = any(not (t["tree_before"] and t["tree_after"]) for t in turns)
+    tool = "Codex" if turns and all(t["provider"] == "codex" for t in turns) else "Claude"
     text = scope_text(conn, scope)
     out = ["# 작업 자료", "", f"- 프로젝트: {project['name']}", f"- 범위: {text}", f"- 턴: {len(turns)}개"]
+    if any(t["provider"] == "codex" for t in turns):
+        out.append("- 도구: Codex CLI 턴이 있다. Codex는 파일 수정 도구 입력이 기록되지 않아, 그 턴의 파일 변경은 "
+                   "Git diff로만 확인했다(\"이 작업 중 변경\").")
     if limited:
-        out.append("- 코드 근거 제한: Git 스냅샷이 없는 턴이 있어, 그 턴의 파일 변경은 Claude 도구 입력으로만 확인했다.")
+        out.append("- 코드 근거 제한: Git 스냅샷이 없는 턴이 있어, 그 턴의 파일 변경은 도구 입력으로만 확인했다"
+                   " (Codex 턴은 확인할 수 없음).")
 
     answer_label: dict[str, str] = {}  # 턴 id → 자료에 넣은 AI 답변의 근거 ID
     for turn in turns:
         session = turn["external_session_id"][:8]
-        out += ["", f"## 턴 {turn['ordinal']} (세션 {session})"]
+        turn_tool = "Codex" if turn["provider"] == "codex" else "Claude"
+        out += ["", f"## 턴 {turn['ordinal']} (세션 {session}, {turn_tool})"]
         events = conn.execute("SELECT * FROM events WHERE turn_id = ? ORDER BY id", (turn["id"],)).fetchall()
         prompt_event = next((e for e in events if e["event_name"] == "UserPromptSubmit"), None)
         stop_event = next((e for e in reversed(events) if e["event_name"] == "Stop"), None)
 
         if turn["prompt_text"]:
-            before = _preceding_message(conn, turn, session, answer_label, add, out)
+            before = _preceding_message(conn, turn, session, answer_label, add, out, turn_tool)
             label = add("E", Ref("event", prompt_event["id"], f"질문 (턴 {turn['ordinal']}, 세션 {session})")) \
                 if prompt_event else "-"
             question = _clip(redact.mask_text(turn["prompt_text"]), MAX_QUESTION)
@@ -384,11 +391,17 @@ def gather(conn, project: sqlite3.Row, scope: dict) -> Material:
                     output = "\n".join(str(response.get(k) or "") for k in ("stdout", "stderr")).strip()
                 else:
                     output = str(response or "")
-                # Hook이 출력을 지운 명령은 결과를 알 수 없다 → 실패가 아니면 테스트 로그로 세지 않는다 (검증을 지어내지 않음)
+                if e["exit_code"] is not None and e["exit_code"] != 0:
+                    failed = True
+                # Codex는 종료 코드가 transcript에만 있다. 못 읽었으면 결과를 모른다
+                unknown = turn["provider"] == "codex" and e["exit_code"] is None and not failed
+                # Hook이 출력을 지웠거나 결과를 모르는 명령은 실패가 아니면 테스트 로그로 세지 않는다 (검증을 지어내지 않음)
                 is_test = bool(TEST_COMMAND.search(command)) and (failed or output != redact.EXCLUDED)
                 if is_test and TEST_FAILED.search(output):
-                    failed = True
-                status = "실패" if failed else "성공"
+                    failed, unknown = True, False  # 출력에 실패 요약이 있으면 종료 코드를 몰라도 실패다
+                if unknown:
+                    is_test = False
+                status = "실패" if failed else ("결과 모름" if unknown else "성공")
                 label = add("E", Ref("event", e["id"], f"명령 · {status}: {_clip(command, 80)}",
                                      test=(not failed) if is_test else None))
                 if is_test:
@@ -414,11 +427,12 @@ def gather(conn, project: sqlite3.Row, scope: dict) -> Material:
 
     out += _changes_section(conn, turns, root, extra, add)
     context = redact.mask_text("\n".join(out) + "\n")
-    return Material(context, refs, questions, tests, text, limited)
+    return Material(context, refs, questions, tests, text, limited, tool)
 
 
-def _preceding_message(conn, turn, session: str, answer_label: dict[str, str], add, out: list[str]):
-    """같은 세션에서 이 질문 바로 앞의 Claude 메시지: (근거 ID, 끝부분) | None.
+def _preceding_message(conn, turn, session: str, answer_label: dict[str, str], add, out: list[str],
+                       tool: str = "Claude"):
+    """같은 세션에서 이 질문 바로 앞의 AI(Claude·Codex) 메시지: (근거 ID, 끝부분) | None.
 
     앞 턴이 범위 안이면 이미 넣은 AI 답변의 ID를 쓴다. 범위 밖이면(--since, --commit) 끝부분을 자료에 따로 넣는다.
     세션 첫 턴은 None이다 (다른 세션의 메시지는 맥락이 맞는다는 보장이 없어 쓰지 않는다).
@@ -435,8 +449,8 @@ def _preceding_message(conn, turn, session: str, answer_label: dict[str, str], a
                         (prev["id"],)).fetchone()
     if stop is None:
         return None
-    label = add("E", Ref("event", stop["id"], f"직전 Claude 메시지 (턴 {prev['ordinal']}, 세션 {session}, 범위 밖)"))
-    out += ["", f"[{label}] 직전 Claude 메시지 (턴 {prev['ordinal']}, 이 노트 범위 밖, 끝부분)", _quote(tail)]
+    label = add("E", Ref("event", stop["id"], f"직전 {tool} 메시지 (턴 {prev['ordinal']}, 세션 {session}, 범위 밖)"))
+    out += ["", f"[{label}] 직전 {tool} 메시지 (턴 {prev['ordinal']}, 이 노트 범위 밖, 끝부분)", _quote(tail)]
     return label, tail
 
 
@@ -582,10 +596,12 @@ def _refs(claim: Claim) -> str:
 def render(note: Note, material: Material, note_id: str, project_name: str) -> str:
     created = datetime.now().strftime("%Y-%m-%d %H:%M")
     out = [f"# {note.title}", "",
-           f"> 프로젝트 {project_name} · {material.scope_text} · 도구 Claude · 검증 {note.verification.status}"
+           f"> 프로젝트 {project_name} · {material.scope_text} · 도구 {material.tool} · 검증 {note.verification.status}"
            f" · 생성 {created} · VibeLog ID `{note_id}`"]
+    if material.tool == "Codex":
+        out.append("> 근거 수준 Correlated: Codex는 파일 수정 도구 입력이 남지 않아 변경은 Git diff로만 확인했습니다.")
     if material.limited:
-        out.append("> 코드 근거 제한: Git 스냅샷이 없는 턴은 Claude 도구 입력으로만 파일 변경을 확인했습니다.")
+        out.append("> 코드 근거 제한: Git 스냅샷이 없는 턴은 도구 입력으로만 파일 변경을 확인했습니다.")
     out += ["", "## 내 메모", "", "", f"## {AI_TITLE}", ""]
 
     out += ["### 요약", "", note.summary.text + _refs(note.summary), "",
@@ -595,7 +611,7 @@ def render(note: Note, material: Material, note_id: str, project_name: str) -> s
     for label, ordinal, question, before in material.questions:
         out.append(f"- **턴 {ordinal}** `{label}`")
         if before:
-            out.append(f"  - Claude: {' '.join(before[1].split())} `{before[0]}`")
+            out.append(f"  - {material.tool}: {' '.join(before[1].split())} `{before[0]}`")
         out.append(f"  - 나: {_clip(' '.join(question.split()), 300)}")
     out += ["- (없음)"] if not material.questions else []
     out.append("")
@@ -668,7 +684,7 @@ def render_stored(row: sqlite3.Row, project_name: str) -> str:
     """notes 행의 body_json으로 Markdown을 다시 만든다. 게시도 render를 거쳐 같은 구성·같은 마스킹을 쓴다."""
     body = json.loads(row["body_json"])
     material = Material(
-        context="", tests=[], scope_text=body["scope_text"], limited=body["limited"],
+        context="", tests=[], scope_text=body["scope_text"], limited=body["limited"], tool=body.get("tool", "Claude"),
         refs={label: Ref(r["type"], r["id"], r["desc"]) for label, r in body["refs"].items()},
         questions=[(q["ref"], q["turn"], q["text"], (q["before"]["ref"], q["before"]["text"]) if q["before"] else None)
                    for q in body["questions"]])
@@ -735,6 +751,7 @@ def generate(conn, note_id: str, progress=lambda message: None) -> Path:
         "refs": {label: {"type": r.type, "id": r.id, "desc": r.desc} for label, r in material.refs.items()},
         "scope_text": material.scope_text,
         "limited": material.limited,
+        "tool": material.tool,
         "questions": [{"ref": label, "turn": ordinal, "text": q,
                        "before": {"ref": before[0], "text": before[1]} if before else None}
                       for label, ordinal, q, before in material.questions],

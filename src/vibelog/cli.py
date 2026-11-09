@@ -348,8 +348,16 @@ HOOK_TIMEOUT = 5  # 초 (PRD 5장)
 TASK_NAME = "VibeLogIngest"
 
 
+CODEX_HOOK_EVENTS = ("SessionStart", "UserPromptSubmit", "PostToolUse", "Stop", "SessionEnd")  # PRD 5장 Codex 열
+CODEX_TIMEOUTS = {"SessionEnd": 3}  # Codex는 SessionEnd Hook timeout을 3초로 제한한다
+
+
 def claude_settings_path() -> Path:
     return Path.home() / ".claude" / "settings.json"
+
+
+def codex_hooks_path() -> Path:
+    return Path.home() / ".codex" / "hooks.json"
 
 
 def hook_script() -> Path:
@@ -366,6 +374,12 @@ def _arg(path: Path) -> str:
 
 def hook_command() -> str:
     return f"{_arg(Path(sys.executable))} {_arg(hook_script())} --provider claude"
+
+
+def codex_hook_command(python: Path | None = None, script: Path | None = None) -> str:
+    """Codex는 Hook 명령을 PowerShell로 실행한다. 따옴표로 시작하면 파서 오류라 공백이 있으면 `& `를 앞에 붙인다."""
+    command = f"{_arg(python or Path(sys.executable))} {_arg(script or hook_script())} --provider codex"
+    return f"& {command}" if command.startswith('"') else command
 
 
 def worker_command() -> str:
@@ -483,30 +497,27 @@ def scheduler_status() -> str | None:
     return lines[-1].rsplit(",", 1)[-1].strip().strip('"') or "?"
 
 
-@app.command("install-hooks")
-def install_hooks(uninstall: bool = typer.Option(False, "--uninstall", help="VibeLog Hook과 워커 작업을 제거")) -> None:
-    """Claude Code Hook(~/.claude/settings.json)과 워커(작업 스케줄러)를 등록한다."""
-    path = claude_settings_path()
-    data: dict = {}
-    if path.exists():
-        try:
-            data = json.loads(path.read_text(encoding="utf-8") or "{}")
-        except json.JSONDecodeError as e:
-            _fail(f"{path}가 올바른 JSON이 아니라서 건드리지 않았습니다: {e}")
-        if not isinstance(data, dict) or not isinstance(data.get("hooks", {}), dict):
-            _fail(f"{path}의 형식을 알 수 없어 건드리지 않았습니다.")
-        backup = path.with_name("settings.json.vibelog-backup")
-        if not backup.exists():
-            shutil.copy2(path, backup)
+def _read_hooks_file(path: Path) -> dict:
+    """Hook 설정 JSON을 읽는다. 처음 건드릴 때 백업을 남긴다. 형식이 이상하면 아무것도 쓰지 않고 멈춘다."""
+    if not path.exists():
+        return {}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8") or "{}")
+    except json.JSONDecodeError as e:
+        _fail(f"{path}가 올바른 JSON이 아니라서 건드리지 않았습니다: {e}")
+    if not isinstance(data, dict) or not isinstance(data.get("hooks", {}), dict):
+        _fail(f"{path}의 형식을 알 수 없어 건드리지 않았습니다.")
+    backup = path.with_name(path.name + ".vibelog-backup")
+    if not backup.exists():
+        shutil.copy2(path, backup)
+    return data
 
+
+def _write_hooks_file(path: Path, data: dict, groups: dict[str, dict]) -> None:
+    """VibeLog 항목을 지우고 groups(이벤트 → Hook 그룹)를 붙인다. 다른 Hook은 그대로 둔다."""
     hooks = _strip_ours(data.get("hooks", {}))
-    command = hook_command()
-    if not uninstall:
-        for event in HOOK_EVENTS:
-            group: dict = {"hooks": [{"type": "command", "command": command, "timeout": HOOK_TIMEOUT}]}
-            if event in TOOL_EVENTS:
-                group = {"matcher": "*", **group}
-            hooks.setdefault(event, []).append(group)
+    for event, group in groups.items():
+        hooks.setdefault(event, []).append(group)
     if hooks:
         data["hooks"] = hooks
     else:
@@ -514,17 +525,48 @@ def install_hooks(uninstall: bool = typer.Option(False, "--uninstall", help="Vib
     path.parent.mkdir(parents=True, exist_ok=True)
     _write_json_atomic(path, data)
 
+
+@app.command("install-hooks")
+def install_hooks(uninstall: bool = typer.Option(False, "--uninstall", help="VibeLog Hook과 워커 작업을 제거")) -> None:
+    """Claude Code Hook(~/.claude/settings.json), Codex Hook(~/.codex/hooks.json, Codex가 있을 때)과
+    워커(작업 스케줄러)를 등록한다."""
+    path = claude_settings_path()
+    codex_path = codex_hooks_path()
+    with_codex = codex_path.parent.is_dir()  # Codex를 안 쓰는 PC에는 폴더를 만들지 않는다
+    data = _read_hooks_file(path)
+    codex_data = _read_hooks_file(codex_path) if with_codex else {}  # 둘 다 읽은 뒤에 쓴다 (한쪽만 바뀌지 않게)
+
+    command = hook_command()
+    groups: dict[str, dict] = {}
+    if not uninstall:
+        for event in HOOK_EVENTS:
+            group: dict = {"hooks": [{"type": "command", "command": command, "timeout": HOOK_TIMEOUT}]}
+            groups[event] = {"matcher": "*", **group} if event in TOOL_EVENTS else group
+    _write_hooks_file(path, data, groups)
+
+    codex_command = codex_hook_command()
+    if with_codex:
+        _write_hooks_file(codex_path, codex_data, {} if uninstall else {
+            event: {"hooks": [{"type": "command", "command": codex_command,
+                               "timeout": CODEX_TIMEOUTS.get(event, HOOK_TIMEOUT)}]}
+            for event in CODEX_HOOK_EVENTS})
+
     if uninstall:
         scheduler_remove()
-        typer.echo(f"VibeLog Hook과 워커 작업을 제거했습니다: {path}")
+        typer.echo(f"VibeLog Hook과 워커 작업을 제거했습니다: {path}" + (f", {codex_path}" if with_codex else ""))
         return
     typer.echo(f"Hook 등록: {path} ({', '.join(HOOK_EVENTS)})")
     typer.echo(f"  명령: {command}")
+    if with_codex:
+        typer.echo(f"Codex Hook 등록: {codex_path} ({', '.join(CODEX_HOOK_EVENTS)})")
+        typer.echo(f"  명령: {codex_command}")
     if scheduler_install(worker_command()):
         typer.echo(f"워커 등록: 작업 스케줄러 '{TASK_NAME}' (1분마다 스풀 처리, 지금 한 번 실행함)")
     else:
         typer.echo("워커 없이도 이벤트는 스풀에 쌓입니다. `python -m vibelog.ingest`로 수동 처리할 수 있습니다.")
     typer.echo("실행 중인 Claude Code 세션은 다시 시작해야 Hook이 적용됩니다.")
+    if with_codex:
+        typer.echo("Codex는 다음에 열 때 Hook 신뢰(review hooks / trust all)를 승인해야 Hook이 실행됩니다.")
 
 
 # ---------- doctor ----------
@@ -562,6 +604,19 @@ def doctor() -> None:
     except (json.JSONDecodeError, AttributeError, OSError):
         typer.echo(f"{bad} {path}를 읽을 수 없습니다")
     typer.echo(f"{ok if installed == len(HOOK_EVENTS) else bad} Hook {installed}/{len(HOOK_EVENTS)} 이벤트 등록 ({path})")
+    codex_path = codex_hooks_path()
+    if codex_path.parent.is_dir():
+        codex_installed = 0
+        try:
+            codex_hooks = json.loads(codex_path.read_text(encoding="utf-8")).get("hooks", {}) if codex_path.exists() else {}
+            for event in CODEX_HOOK_EVENTS:
+                mine = [h.get("command") for g in codex_hooks.get(event, []) for h in g.get("hooks", []) if _is_ours(h)]
+                codex_installed += bool(mine)
+                commands.update(c.removeprefix("& ") for c in mine if c)
+        except (json.JSONDecodeError, AttributeError, OSError):
+            typer.echo(f"{bad} {codex_path}를 읽을 수 없습니다")
+        mark = ok if codex_installed == len(CODEX_HOOK_EVENTS) else bad
+        typer.echo(f"{mark} Codex Hook {codex_installed}/{len(CODEX_HOOK_EVENTS)} 이벤트 등록 ({codex_path})")
     # 어떤 Python으로 등록됐든(저장소 .venv, uv tool) 실행 파일과 hook.py가 실제로 있으면 된다
     for command in sorted(c for c in commands if c):
         missing = [p for p in shlex.split(command)[:2] if not Path(p).is_file()]
@@ -574,7 +629,8 @@ def doctor() -> None:
     typer.echo(f"{ok if status else bad} 워커 작업 '{TASK_NAME}': {status or '등록 안 됨'}")
 
     # 스풀: 워커는 1분마다 비우므로 3분 넘게 남은 파일이 있으면 워커가 멈춘 것
-    pending = _dir_files(home / "spool" / "claude")
+    pending = sorted(_dir_files(home / "spool" / "claude") + _dir_files(home / "spool" / "codex"),
+                     key=lambda p: p.stat().st_mtime)
     age = (time.time() - pending[0].stat().st_mtime) if pending else 0
     oldest = f", 가장 오래된 것 {age / 60:.0f}분 전" if pending else ""
     typer.echo(f"{bad if age > 180 else ok} 스풀 대기: {len(pending)}건{oldest}")

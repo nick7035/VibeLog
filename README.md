@@ -13,7 +13,7 @@ Claude Code·Codex CLI 작업을 Hook으로 수집해, **실제 코드 변경을
 **MVP(M0~M5) 완료, P1 Codex 수집 진행 중.** 2026-11-04부터 실제 프로젝트에서 수집을 켜 두고 있다.
 노트는 로컬 Markdown(`%LOCALAPPDATA%\VibeLog\notes\`)으로 나오고, `vibelog notion-setup` 후에는 Notion에 Draft로 올라간다.
 
-아래 "사용법"의 명령은 모두 동작한다. 지금은 Claude Code만 수집하고, Codex CLI 수집은 P1에서 붙인다.
+아래 "사용법"의 명령은 모두 동작한다. Codex CLI 수집은 코드가 들어갔고(`~/.codex`가 있으면 `install-hooks`가 함께 등록), 실사용 확인 중이다.
 실제 Hook 입력 fixture는 `tests/fixtures/claude/`, `tests/fixtures/codex/`에 있다.
 
 | 단계 | 내용 | 상태 |
@@ -48,7 +48,7 @@ SQLite → vibelog note (claude -p) → Notion Draft → 내가 승인(Published
 
 ```powershell
 uv tool install -e .          # vibelog 명령 설치
-vibelog install-hooks         # Claude Code Hook + 워커(작업 스케줄러) 등록
+vibelog install-hooks         # Claude Code·Codex Hook + 워커(작업 스케줄러) 등록
 vibelog add C:\path\to\repo   # 수집할 프로젝트 등록 (미등록 폴더는 수집 안 함)
 vibelog doctor                # Hook·워커·스풀·오류·Notion 연결 상태
 
@@ -98,10 +98,10 @@ README.md                   이 문서
 CLAUDE.md                   Claude Code 작업 규칙
 pyproject.toml              패키지 정의 (uv)
 docs/PRD.md                 요구사항 (기준 문서)
-migrations/                 001 수집, 002 턴 키, 003 파일 변경, 004 노트, 005 Notion
+migrations/                 001 수집, 002 턴 키, 003 파일 변경, 004 노트, 005 Notion, 006 종료 코드
 src/vibelog/hook.py         Hook 진입점: stdin → 등록 확인 → 마스킹 → 스풀 (표준 라이브러리만)
 src/vibelog/ingest.py       스풀 → SQLite, 중복 제거, 세션·턴 조립, 변경 귀속
-src/vibelog/providers/      Claude 이벤트 정규화
+src/vibelog/providers/      Claude·Codex 이벤트 정규화 (Codex 종료 코드는 transcript에서 읽음)
 src/vibelog/db.py           연결, 마이그레이션, Hook용 projects.json
 src/vibelog/snapshot.py     임시 인덱스 Git 스냅샷, 트리 비교
 src/vibelog/note.py         자료 모으기 → claude -p → 근거 검사 → DB·Markdown
@@ -111,6 +111,6 @@ prompts/note.md             노트 생성 지시문
 src/vibelog/cli.py          모든 명령 (add, move, pause, resume, install-hooks, doctor, note, notion-setup, sync, sessions, forget, export)
 src/vibelog/__main__.py     python -m vibelog 진입점
 scripts/dump_hook.py        M0 임시 Hook: stdin을 fixture로 덤프 (fixture를 다시 모을 때만 사용)
-tests/                      M1~M5 인수 테스트, fixtures/claude·codex 실제 Hook 입력 샘플
+tests/                      M1~M5·P1 인수 테스트, fixtures/claude·codex 실제 Hook 입력 샘플
 ```
 
