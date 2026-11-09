@@ -5,15 +5,15 @@ Claude Code·Codex CLI 작업을 Hook으로 수집해, **실제 코드 변경을
 > "내가 물어본 것 → AI가 바꾼 코드 → 결정과 이유 → 검증 여부 → 남은 일"을 한 노트로 잇는다.
 
 - 1인 개발, 개인 사용 전용 (Windows 11, Python 3.12+, Claude Code 구독)
-- 전체 요구사항: [`docs/PRD.md`](docs/PRD.md) (v1.1)
+- 전체 요구사항: [`docs/PRD.md`](docs/PRD.md) (v1.3)
 - 작업 규칙: [`CLAUDE.md`](CLAUDE.md)
 
 ## 현재 상태
 
-**M5 안정화 진행 중.** M4까지 끝났고, 2026-11-04부터 실제 프로젝트에서 수집을 켜 두고 있다.
-노트는 지금 로컬 Markdown(`%LOCALAPPDATA%\VibeLog\notes\`)으로 나오고, `vibelog notion-setup` 후에는 Notion에 Draft로 올라간다.
+**MVP(M0~M5) 완료, P1 Codex 수집 진행 중.** 2026-11-04부터 실제 프로젝트에서 수집을 켜 두고 있다.
+노트는 로컬 Markdown(`%LOCALAPPDATA%\VibeLog\notes\`)으로 나오고, `vibelog notion-setup` 후에는 Notion에 Draft로 올라간다.
 
-지금 동작하는 명령은 `add`, `pause`, `resume`, `install-hooks`, `doctor`, `note`, `sessions`이다. 아래 "사용법"의 나머지는 PRD 기준의 목표 동작이다.
+아래 "사용법"의 명령은 모두 동작한다. 지금은 Claude Code만 수집하고, Codex CLI 수집은 P1에서 붙인다.
 실제 Hook 입력 fixture는 `tests/fixtures/claude/`, `tests/fixtures/codex/`에 있다.
 
 | 단계 | 내용 | 상태 |
@@ -23,8 +23,8 @@ Claude Code·Codex CLI 작업을 Hook으로 수집해, **실제 코드 변경을
 | M2 | Git 스냅샷, diff 귀속, 사용자 수정 분리 | 완료 (2026-11-05) |
 | M3 | 노트 생성 (`claude -p`, Pydantic 검사, 로컬 Markdown) | 완료 (2026-11-06) |
 | M4 | Notion 게시·동기화 | 완료 (2026-11-06) |
-| M5 | 안정화 | 진행 중 |
-| P1 | Codex CLI 수집 | MVP 이후 |
+| M5 | 안정화: 마스킹 강화, 중단·재부팅 복구, 보존 기간, `forget`·`export`·`move` | 완료 (2026-11-09) |
+| P1 | Codex CLI 수집 | 진행 중 |
 
 ## 동작 방식
 
@@ -42,7 +42,9 @@ SQLite → vibelog note (claude -p) → Notion Draft → 내가 승인(Published
 - **노트:** 세션(또는 커밋) 단위. 근거 ID 없는 주장은 "추론", 테스트 로그가 없으면 검증은 "미실행"으로 표시한다.
 - **Notion:** UI 역할. AI 영역(토글)만 갱신하고 "내 메모"와 Status는 덮어쓰지 않는다.
 
-## 사용법 (목표)
+## 사용법
+
+스마트 앱 컨트롤이 `vibelog.exe`를 막으면 `python -m vibelog <명령>`으로 실행한다.
 
 ```powershell
 uv tool install -e .          # vibelog 명령 설치
@@ -96,7 +98,7 @@ README.md                   이 문서
 CLAUDE.md                   Claude Code 작업 규칙
 pyproject.toml              패키지 정의 (uv)
 docs/PRD.md                 요구사항 (기준 문서)
-migrations/                 001 수집, 002 턴 키, 003 파일 변경, 004 노트
+migrations/                 001 수집, 002 턴 키, 003 파일 변경, 004 노트, 005 Notion
 src/vibelog/hook.py         Hook 진입점: stdin → 등록 확인 → 마스킹 → 스풀 (표준 라이브러리만)
 src/vibelog/ingest.py       스풀 → SQLite, 중복 제거, 세션·턴 조립, 변경 귀속
 src/vibelog/providers/      Claude 이벤트 정규화
@@ -104,9 +106,11 @@ src/vibelog/db.py           연결, 마이그레이션, Hook용 projects.json
 src/vibelog/snapshot.py     임시 인덱스 Git 스냅샷, 트리 비교
 src/vibelog/note.py         자료 모으기 → claude -p → 근거 검사 → DB·Markdown
 src/vibelog/schema.py       노트 스키마 (Pydantic)
+src/vibelog/notion.py       Notion DB 생성, 페이지 upsert, 승인 상태 동기화
 prompts/note.md             노트 생성 지시문
-src/vibelog/cli.py          add, pause, resume, install-hooks, doctor, note, sessions
+src/vibelog/cli.py          모든 명령 (add, move, pause, resume, install-hooks, doctor, note, notion-setup, sync, sessions, forget, export)
+src/vibelog/__main__.py     python -m vibelog 진입점
 scripts/dump_hook.py        M0 임시 Hook: stdin을 fixture로 덤프 (fixture를 다시 모을 때만 사용)
-tests/                      M1~M4 인수 테스트, fixtures/claude·codex 실제 Hook 입력 샘플
+tests/                      M1~M5 인수 테스트, fixtures/claude·codex 실제 Hook 입력 샘플
 ```
 
