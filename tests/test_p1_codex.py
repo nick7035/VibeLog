@@ -412,3 +412,18 @@ def test_command_exit_code_falls_back_to_status(tmp_path):
 
     assert command_exit_code(str(transcript), "failed") == 1
     assert command_exit_code(str(transcript), "completed") == 0
+
+
+def test_sessions_list_shows_tool(home, tmp_path):
+    """`vibelog sessions`에서 Claude 세션과 Codex 세션을 구분할 수 있다."""
+    from conftest import run_hooks
+
+    proj = codex_repo(tmp_path)
+    run_session(NEW, proj)
+    run_hooks(["UserPromptSubmit_none_20261104T161231_446069.json"], proj)  # Claude 세션 284662ec
+    ingest()
+    output = cli("sessions").output
+    [codex_line] = [l for l in output.splitlines() if l.startswith(NEW)]
+    [claude_line] = [l for l in output.splitlines() if l.startswith("284662ec")]
+    assert "Codex" in codex_line and "Claude" not in codex_line
+    assert "Claude" in claude_line and "Codex" not in claude_line

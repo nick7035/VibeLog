@@ -245,7 +245,8 @@ def sessions(limit: int = typer.Option(15, "--limit", help="보여줄 세션 수
         typer.echo("수집된 세션이 없습니다.")
     for r in rows:
         state = "진행" if r["status"] == "active" else "종료"
-        typer.echo(f"{r['id']}  {r['project']:<12} {state}  {r['started']}  턴 {r['turns']:<3} 변경 {r['changes']:<3} "
+        typer.echo(f"{r['id']}  {r['project']:<12} {r['tool']:<6} {state}  {r['started']}  "
+                   f"턴 {r['turns']:<3} 변경 {r['changes']:<3} "
                    f"노트 {r['note']:<7} {r['question']}")
         if r["title"]:  # Notion 페이지 제목과 같다
             typer.echo(f"          └ 노트: {r['title']}")

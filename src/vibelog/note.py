@@ -250,6 +250,7 @@ def list_sessions(conn, limit: int) -> list[dict]:
         started = datetime.fromisoformat(r["started_at"].replace("Z", "+00:00")).astimezone()
         out.append({
             "id": r["external_session_id"][:8], "project": r["project"], "status": r["status"],
+            "tool": "Codex" if r["provider"] == "codex" else "Claude",
             "started": started.strftime("%m-%d %H:%M"), "turns": r["turns"],
             "changes": _ai_change_count(conn, _session_turns(conn, r["id"])),
             "note": note["status"] if note else "-",
