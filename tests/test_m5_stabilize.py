@@ -4,7 +4,7 @@
 - `vibelog.hook.mask_payload(payload)`: Hook 입력 전체 마스킹. 식별 필드는 최상위에서만 그대로 둔다.
 - `vibelog.hook.mentions_excluded(command, base, root, extra)`: 명령에 제외 경로 인자가 있는가.
 - `vibelog.ingest.run_once()`: 하루 한 번 `daily_cleanup`을 돈다 (`<home>/last_cleanup`의 수정 시각으로 판단).
-- `vibelog forget --session <id> [--yes]`, `vibelog export [--output <파일>]`, `vibelog move <이전> <새 경로>`.
+- `vibelog forget --session <id> [--notes-only] [--yes]`, `vibelog export [--output <파일>]`, `vibelog move <이전> <새 경로>`.
 - `vibelog.cli.task_xml(command)`: 작업 스케줄러 XML.
 
 테스트용 리포는 모두 tmp 안에 만든다. 실제 Notion, `claude -p`, 작업 스케줄러는 호출하지 않는다.
@@ -577,6 +577,51 @@ def test_forget_rejects_unknown_session(home, tmp_path, ident):
 
     assert result.exit_code == 1
     assert count(home, "sessions") == 2
+
+
+# ---------- forget --notes-only ----------
+
+def test_forget_notes_only_keeps_session(home, tmp_path, monkeypatch, note_mod, hub):
+    published(tmp_path, monkeypatch, note_mod)
+    note = only_note(home)
+    page = hub.pages[note["notion_page_id"]]
+    before = {t: count(home, t) for t in ("sessions", "turns", "events", "file_changes")}
+
+    result = cli("forget", "--session", session_id(home)[:8], "--notes-only", "--yes")
+
+    assert page["in_trash"] is True
+    assert count(home, "notes") == 0 and count(home, "note_evidence") == 0
+    assert not (home / "notes" / f"{note['id']}.md").exists()
+    assert {t: count(home, t) for t in before} == before
+    assert "노트 1개" in result.output
+
+
+def test_forget_notes_only_allows_note_again(home, tmp_path, monkeypatch, note_mod, hub):
+    published(tmp_path, monkeypatch, note_mod)
+    cli("forget", "--session", session_id(home)[:8], "--notes-only", "--yes")
+
+    cli("note", "--session", session_id(home)[:8])
+
+    assert only_note(home)["notion_page_id"]
+    assert len([p for p in hub.note_pages() if not p["in_trash"]]) == 1
+
+
+def test_forget_notes_only_without_notes(home, tmp_path):
+    two_sessions(tmp_path)
+
+    result = cli("forget", "--session", fixture_session(T1_UPS)[:8], "--notes-only", "--yes")
+
+    assert "지울 노트가 없습니다" in result.output
+    assert count(home, "sessions") == 2
+
+
+def test_forget_notes_only_asks_first(home, tmp_path, monkeypatch, note_mod, hub):
+    published(tmp_path, monkeypatch, note_mod)
+
+    result = invoke("forget", "--session", session_id(home)[:8], "--notes-only", input="n\n")
+
+    assert result.exit_code == 0
+    assert count(home, "notes") == 1
 
 
 # ---------- export ----------

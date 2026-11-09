@@ -253,6 +253,7 @@ def list_sessions(conn, limit: int) -> list[dict]:
             "started": started.strftime("%m-%d %H:%M"), "turns": r["turns"],
             "changes": _ai_change_count(conn, _session_turns(conn, r["id"])),
             "note": note["status"] if note else "-",
+            "title": json.loads(note["body_json"])["note"]["title"] if note and note["body_json"] else None,
             "question": " ".join((r["first_prompt"] or "").split())[:40],
         })
     return out

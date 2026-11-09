@@ -569,6 +569,12 @@ def test_sessions_lists_recent_sessions_with_counts_and_note_status(home, tmp_pa
         assert text in asked, asked
     assert "27978184" not in output  # 턴이 없는 세션은 노트를 만들 수 없으니 보여주지 않는다
 
+    # Notion 페이지와 맞춰 볼 수 있게 노트 제목을 세션 바로 아래 줄에 보여준다
+    lines = output.splitlines()
+    below = lines[lines.index(noted) + 1]
+    assert below.strip() == "└ 노트: PRD를 docs로 옮기고 단계 갱신"
+    assert "└ 노트:" not in lines[lines.index(asked) + 1]
+
     # 최근 세션이 먼저, --limit으로 개수 제한
     assert output.index("284662ec") < output.index("afa7e60d")
     limited = cli("sessions", "--limit", "1").output

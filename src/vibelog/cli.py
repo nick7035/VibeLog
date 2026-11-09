@@ -247,6 +247,8 @@ def sessions(limit: int = typer.Option(15, "--limit", help="보여줄 세션 수
         state = "진행" if r["status"] == "active" else "종료"
         typer.echo(f"{r['id']}  {r['project']:<12} {state}  {r['started']}  턴 {r['turns']:<3} 변경 {r['changes']:<3} "
                    f"노트 {r['note']:<7} {r['question']}")
+        if r["title"]:  # Notion 페이지 제목과 같다
+            typer.echo(f"          └ 노트: {r['title']}")
 
 
 # ---------- 데이터 정리 ----------
@@ -273,14 +275,18 @@ def _trash_notes(conn: sqlite3.Connection, notes: list[sqlite3.Row]) -> None:
 @app.command()
 def forget(
     session: str = typer.Option(..., "--session", help="세션 id (앞부분만 써도 됨)"),
+    notes_only: bool = typer.Option(False, "--notes-only", help="세션 기록은 남기고 노트만 지운다"),
     yes: bool = typer.Option(False, "--yes", "-y", help="확인을 묻지 않는다"),
 ) -> None:
-    """세션을 DB와 스풀에서 지우고, 그 내용이 들어간 노트를 지운다 (Notion 페이지는 휴지통으로). 되돌릴 수 없다."""
+    """세션을 DB와 스풀에서 지우고, 그 내용이 들어간 노트를 지운다 (Notion 페이지는 휴지통으로). 되돌릴 수 없다.
+
+    --notes-only면 노트만 지운다. 이후 `vibelog note`로 다시 만들 수 있다."""
     from vibelog import ingest
     from vibelog import note as note_mod
     from vibelog import notion
 
-    ingest.run_once()  # 스풀에만 있는 이벤트도 지울 수 있게 먼저 DB로 옮긴다
+    if not notes_only:
+        ingest.run_once()  # 스풀에만 있는 이벤트도 지울 수 있게 먼저 DB로 옮긴다
     with db.open_db() as conn:
         conn.execute("PRAGMA secure_delete = ON")  # 지운 내용이 DB 파일의 빈 페이지에 남지 않게
         try:
@@ -290,11 +296,15 @@ def forget(
         label = row["external_session_id"][:8]
         turns = conn.execute("SELECT COUNT(*) FROM turns WHERE session_id = ?", (row["id"],)).fetchone()[0]
         notes = db.session_notes(conn, row["id"])
-        typer.echo(f"세션 {label}: 턴 {turns}개, 노트 {len(notes)}개를 지웁니다.")
+        if notes_only and not notes:
+            typer.echo(f"세션 {label}: 지울 노트가 없습니다.")
+            return
+        what = f"노트 {len(notes)}개" if notes_only else f"턴 {turns}개, 노트 {len(notes)}개"
+        typer.echo(f"세션 {label}: {what}를 지웁니다.")
         for n in notes:
             mixed = json.loads(n["scope_json"])["kind"] != "session"
             typer.echo(f"  노트 {n['id']}" + (" (다른 세션의 내용이 섞여 있어도 통째로 지움)" if mixed else ""))
-        if row["status"] == "active":
+        if row["status"] == "active" and not notes_only:
             typer.echo("[!!] 진행 중인 세션입니다. 이후 이벤트는 새로 수집됩니다.")
         if not yes and not typer.confirm("되돌릴 수 없습니다. 지울까요?", default=False):
             typer.echo("취소했습니다.")
@@ -302,7 +312,12 @@ def forget(
         try:
             _trash_notes(conn, notes)
         except notion.NotionError as e:
-            _fail(f"Notion 페이지를 휴지통으로 보내지 못해 세션을 지우지 않았습니다: {e}\n연결을 확인하고 다시 실행하세요.")
+            stopped = "노트 삭제를 멈췄습니다" if notes_only else "세션을 지우지 않았습니다"
+            _fail(f"Notion 페이지를 휴지통으로 보내지 못해 {stopped}: {e}\n연결을 확인하고 다시 실행하세요.")
+        if notes_only:
+            conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+            typer.echo(f"지웠습니다: 세션 {label}의 노트 {len(notes)}개 (세션 기록은 그대로)")
+            return
         with conn:
             db.delete_session(conn, row["id"])
         spooled = db.delete_spool(row["external_session_id"])
@@ -437,7 +452,7 @@ def scheduler_install(command: str) -> bool:
     try:
         created = subprocess.run(
             ["schtasks", "/Create", "/TN", TASK_NAME, "/XML", str(definition), "/F"],
-            shell=False, capture_output=True, text=True,
+            shell=False, capture_output=True, text=True, errors="replace",
         )
     finally:
         definition.unlink(missing_ok=True)
@@ -457,11 +472,12 @@ def scheduler_remove() -> bool:
 def scheduler_status() -> str | None:
     """작업 상태 문자열(Ready, Running 등). 등록 안 됐으면 None."""
     try:
+        # schtasks 출력 인코딩이 콘솔 코드 페이지와 다를 수 있어 디코딩 오류는 무시한다
         out = subprocess.run(["schtasks", "/Query", "/TN", TASK_NAME, "/FO", "CSV", "/NH"],
-                             shell=False, capture_output=True, text=True)
+                             shell=False, capture_output=True, text=True, errors="replace")
     except OSError:
         return None
-    lines = out.stdout.strip().splitlines()
+    lines = (out.stdout or "").strip().splitlines()
     if out.returncode != 0 or not lines:
         return None
     return lines[-1].rsplit(",", 1)[-1].strip().strip('"') or "?"
