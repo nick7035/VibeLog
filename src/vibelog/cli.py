@@ -281,7 +281,50 @@ def search(
         if r["note"]:
             typer.echo(f"  노트: {r['note']}")
         if r["notion_page_id"]:
-            typer.echo(f"  Notion: https://www.notion.so/{r['notion_page_id'].replace('-', '')}")
+            typer.echo(f"  Notion: {_notion_url(r['notion_page_id'])}")
+
+
+def _notion_url(page_id: str) -> str:
+    return f"https://www.notion.so/{page_id.replace('-', '')}"
+
+
+def _one_line(text: str) -> str:
+    text = " ".join(text.split())
+    return text if len(text) <= SESSION_TEXT else text[:SESSION_TEXT - 1] + "…"
+
+
+@app.command()
+def week(last: bool = typer.Option(False, "--last", help="지난 주를 본다")) -> None:
+    """주간 회고: 이번 주 승인 수와 정리할 것(Draft, 노트가 없는 세션, 미해결 트러블슈팅)을 보여준다 (로컬 DB만 읽음)."""
+    from vibelog import note as note_mod
+
+    with db.open_db() as conn:
+        r = note_mod.week_review(conn, last)
+    typer.echo(f"{r['monday']:%Y-%m-%d} ~ {r['sunday']:%m-%d} ({'이번 주' if r['current'] else '지난 주'})")
+    typer.echo(f"승인: {r['approved']}/{r['goal']}")
+    typer.echo("최근 4주 (월요일 기준): " + " · ".join(f"{m:%m-%d} {n}개" for m, n in r["recent"]))
+    typer.echo(f"목표 연속 달성: {r['streak']}주")
+    typer.echo("(승인 상태는 마지막 vibelog note/sync 때 Notion에서 가져온 값)")
+
+    def items(name: str, rows: list[dict], hint: str = "") -> None:
+        typer.echo("")
+        if not rows:
+            typer.echo(f"{name} 없음")
+            return
+        typer.echo(f"{name} {len(rows)}개{hint}")
+        width = max(len(x["project"]) for x in rows)
+        for x in rows:
+            if "id" in x:
+                tool = x["tool"] + ("*" if x["status"] == "active" else "")
+                typer.echo(f"  {x['started']}  {x['id']}  {x['project']:<{width}}  {tool:<7}  {_one_line(x['question'])}")
+                continue
+            typer.echo(f"  {x['date']}  {x['project']:<{width}}  {_one_line(x['title'])}")
+            if x["notion_page_id"]:
+                typer.echo(f"         {_notion_url(x['notion_page_id'])}")
+
+    items("정리할 Draft", r["drafts"])
+    items("노트가 없는 세션", r["sessions"], " (vibelog note --session <id>)")
+    items("미해결 트러블슈팅", r["issues"])
 
 
 # ---------- 데이터 정리 ----------

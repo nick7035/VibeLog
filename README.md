@@ -5,7 +5,8 @@ Claude Code·Codex CLI 작업을 Hook으로 수집해, **실제 코드 변경을
 > "내가 물어본 것 → AI가 바꾼 코드 → 결정과 이유 → 검증 여부 → 남은 일"을 한 노트로 잇는다.
 
 - 1인 개발, 개인 사용 전용 (Windows 11, Python 3.12+, Claude Code 구독)
-- 전체 요구사항: [`docs/PRD.md`](docs/PRD.md) (v1.4)
+- 전체 요구사항: [`docs/PRD.md`](docs/PRD.md) (v1.7)
+- 설치·사용 가이드: [`docs/GUIDE.md`](docs/GUIDE.md)
 - 작업 규칙: [`CLAUDE.md`](CLAUDE.md)
 
 ## 현재 상태
@@ -27,6 +28,7 @@ Claude Code·Codex CLI 작업을 Hook으로 수집해, **실제 코드 변경을
 | P1 | Codex CLI 수집 (turn_id, transcript 종료 코드, apply_patch는 Observed·셸 변경은 Correlated) | 완료 (2026-11-09) |
 | P1 | Troubleshooting: 실패한 명령 → 증상·원인·해결, Notion Troubleshooting DB | 완료 (2026-11-16) |
 | P1 | 트러블슈팅 검색 `vibelog search` | 완료 (2026-11-16) |
+| P1 | 주간 회고 `vibelog week` | 구현 완료 (2026-11-16), 실제 회고 1회 확인 남음 |
 
 ## 동작 방식
 
@@ -62,6 +64,7 @@ vibelog note --since 2h       # 최근 2시간
 vibelog sessions              # 최근 세션 한 줄씩 (둘째 칸 8자리를 --session에, *는 진행 중)
 vibelog search <오류 메시지>   # 지난 트러블슈팅 항목의 원인·해결 (로컬 DB만, --project, --limit)
 vibelog sync                  # 승인 상태 동기화, 밀린 게시 재시도
+vibelog week [--last]         # 주간 회고: 승인 수(목표 3), Draft·노트 없는 세션·미해결 트러블슈팅 (로컬 DB만)
 
 vibelog pause [프로젝트] / vibelog resume
 vibelog forget --session <id> # DB·스풀에서 삭제, Notion 페이지는 휴지통
@@ -111,7 +114,7 @@ src/vibelog/note.py         자료 모으기 → claude -p → 근거 검사 →
 src/vibelog/schema.py       노트 스키마 (Pydantic)
 src/vibelog/notion.py       Notion DB 생성, 페이지 upsert, 승인 상태 동기화
 prompts/note.md             노트 생성 지시문
-src/vibelog/cli.py          모든 명령 (add, move, pause, resume, install-hooks, doctor, note, notion-setup, sync, sessions, forget, export)
+src/vibelog/cli.py          모든 명령 (add, move, pause, resume, install-hooks, doctor, note, notion-setup, sync, sessions, search, week, forget, export)
 src/vibelog/__main__.py     python -m vibelog 진입점
 scripts/dump_hook.py        M0 임시 Hook: stdin을 fixture로 덤프 (fixture를 다시 모을 때만 사용)
 tests/                      M1~M5·P1 인수 테스트, fixtures/claude·codex 실제 Hook 입력 샘플

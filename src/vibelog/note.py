@@ -280,6 +280,73 @@ def search_troubleshooting(conn, terms: list[str], project: str | None = None, l
     return found
 
 
+WEEK_GOAL = 3    # PRD 2장 North Star: 주 3개 승인
+WEEKS_SHOWN = 4
+
+
+def week_review(conn, last: bool = False, today: date | None = None) -> dict:
+    """`vibelog week`용 (PRD 2장 "주간 회고"). 로컬 DB만 읽는다. 한 주는 로컬 시각 월~일.
+
+    승인 수는 노트를 만든 날짜의 주로 센다 (승인한 시각은 DB에 없다).
+    """
+    today = today or date.today()
+    week = timedelta(weeks=1)
+    this_monday = today - timedelta(days=today.weekday())
+    monday = this_monday - week if last else this_monday
+
+    def week_of(ts: str) -> date:
+        day = _local_date(ts)
+        return day - timedelta(days=day.weekday())
+
+    notes = conn.execute("SELECT n.*, p.name AS project FROM notes n JOIN projects p ON p.id = n.project_id"
+                         " ORDER BY n.created_at, n.id").fetchall()
+    approved: dict[date, int] = {}
+    for n in notes:
+        if n["status"] == "published":
+            approved[week_of(n["created_at"])] = approved.get(week_of(n["created_at"]), 0) + 1
+
+    # 진행 중인 이번 주가 아직 목표에 못 미치면 지난 주부터 센다
+    cursor = monday - week if monday == this_monday and approved.get(monday, 0) < WEEK_GOAL else monday
+    streak = 0
+    while approved.get(cursor, 0) >= WEEK_GOAL:
+        streak += 1
+        cursor -= week
+
+    drafts = [{"date": _local_date(n["created_at"]).strftime("%m-%d"), "project": n["project"],
+               "title": json.loads(n["body_json"])["note"]["title"], "notion_page_id": n["notion_page_id"]}
+              for n in notes if n["status"] == "draft"]
+
+    sessions = []
+    for s in conn.execute("SELECT s.*, p.name AS project FROM sessions s JOIN projects p ON p.id = s.project_id"
+                          " ORDER BY s.started_at, s.id").fetchall():
+        if week_of(s["started_at"]) != monday:
+            continue
+        note = _note_for(conn, "session", "session_id", s["id"])
+        if note and note["status"] != "pending":  # 생성에 실패해 대기 중인 노트는 아직 읽을 수 없다
+            continue
+        turns = _session_turns(conn, s["id"])
+        if _ai_change_count(conn, turns) == 0 and len(turns) < MIN_TURNS:
+            continue
+        first = conn.execute("SELECT prompt_text FROM turns WHERE session_id = ? ORDER BY ordinal LIMIT 1",
+                             (s["id"],)).fetchone()
+        started = datetime.fromisoformat(s["started_at"].replace("Z", "+00:00")).astimezone()
+        sessions.append({"id": s["external_session_id"][:8], "project": s["project"], "status": s["status"],
+                         "tool": "Codex" if s["provider"] == "codex" else "Claude",
+                         "started": started.strftime("%m-%d %H:%M"),
+                         "question": " ".join((first["prompt_text"] or "").split())[:200]})
+
+    issues = [{"date": _local_date(r["created_at"]).strftime("%m-%d"), "project": r["project"],
+               "title": json.loads(r["body_json"])["issue"]["title"], "notion_page_id": r["notion_page_id"]}
+              for r in conn.execute(
+                  "SELECT t.*, p.name AS project FROM troubleshooting t JOIN projects p ON p.id = t.project_id"
+                  " WHERE t.removed = 0 AND t.status = '미해결' ORDER BY t.created_at, t.position")]
+
+    return {"monday": monday, "sunday": monday + timedelta(days=6), "current": monday == this_monday,
+            "approved": approved.get(monday, 0), "goal": WEEK_GOAL, "streak": streak,
+            "recent": [(m, approved.get(m, 0)) for m in (monday - week * i for i in range(WEEKS_SHOWN - 1, -1, -1))],
+            "drafts": drafts, "sessions": sessions, "issues": issues}
+
+
 def list_sessions(conn, limit: int) -> list[dict]:
     """최근 세션부터, 턴이 있는 것만 (턴이 없으면 노트를 만들 수 없다). `vibelog sessions`용."""
     rows = conn.execute(

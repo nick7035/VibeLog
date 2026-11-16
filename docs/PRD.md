@@ -1,6 +1,14 @@
-# VibeLog PRD v1.6 (1인 개발판)
+# VibeLog PRD v1.7 (1인 개발판)
 
 Nov 16, 2026 · @지욱
+
+## v1.6 대비 변경 요약 (v1.7)
+
+주 1회 15분 회고(14장)를 터미널 한 화면으로 돕습니다. North Star(주 3개 승인, 4주 연속)를 몇 주째 채우고 있는지와, 회고 때 정리할 것(Draft, 노트가 없는 세션, 미해결 트러블슈팅)을 모아 보여줍니다. 로컬 DB만 읽고 외부로 아무것도 보내지 않습니다.
+
+| 항목 | v1.6 | v1.7 | 이유 |
+| --- | --- | --- | --- |
+| 명령 | - | `vibelog week [--last]` | 주간 회고 때 Notion을 뒤지지 않고 이번 주 상태와 정리할 것을 보기 |
 
 ## v1.5 대비 변경 요약 (v1.6)
 
@@ -100,6 +108,14 @@ MVP의 성공은 "8주 뒤에도 지난 작업을 다시 시작할 때 노트로
 | 수집 안정성 | Hook 오류로 CLI가 멈춘 적 0회, 중복 저장 0건 | 워커 로그, DB UNIQUE 제약 |
 | 근거성 | 노트의 모든 구현 주장에 근거 ID 또는 "추론" 표시 | 생성 시 스키마 검사 |
 
+**주간 회고 (P1):** `vibelog week`는 로컬 DB만 읽어 한 주를 보여줍니다. Notion과 `claude -p`는 쓰지 않습니다. 승인 상태는 마지막 `vibelog note`/`vibelog sync`에서 Notion에서 가져온 값이라, 화면에 그 점을 적습니다. 자기 체감 지표는 기록하지 않습니다.
+
+- 한 주는 로컬 시각 월요일부터 일요일까지입니다. 기본은 이번 주, `--last`는 지난 주입니다.
+- 승인: 그 주에 만든 노트 중 Published 수와 목표(3). 최근 4주의 주별 승인 수와 목표를 연속으로 채운 주 수. 진행 중인 이번 주가 아직 목표에 못 미치면 연속 주 수는 지난 주부터 셉니다.
+- 정리할 Draft: 주와 상관없이 Draft인 노트 전부, 오래된 순. 날짜, 프로젝트, 제목, Notion 링크(게시된 경우).
+- 노트가 없는 세션: 그 주에 시작한 세션 중 세션 노트가 없는 것. 기본 `vibelog note`처럼 변경 파일 0개이고 턴이 3개 미만인 세션은 뺍니다. `vibelog note --session`에 쓸 세션 id를 보여줍니다.
+- 미해결 트러블슈팅: 주와 상관없이 미해결인 항목 전부(다시 만든 노트에서 빠진 항목 제외).
+
 ## 3. MVP 범위
 
 MVP는 "Claude Code 세션 하나가 근거 있는 Notion 노트 하나가 되는 것"까지입니다.
@@ -114,6 +130,7 @@ MVP는 "Claude Code 세션 하나가 근거 있는 Notion 노트 하나가 되�
 | P1 | Codex CLI 수집 (Git diff 중심) | Claude 파이프라인이 안정된 뒤 |
 | P1 | Troubleshooting DB, 오류 원인 추적 | 실패한 명령이 근거 (7장, 9장) |
 | P1 | 트러블슈팅 검색 `vibelog search` | 로컬 DB만 읽음 (9장) |
+| P1 | 주간 회고 `vibelog week` | 로컬 DB만 읽음 (2장) |
 | P2 | Tree-sitter 구조 해설, 로컬 웹 UI | 필요성이 확인될 때만 |
 
 **하지 않는 것:** 복습·퀴즈·개념 DB, 데스크톱 앱 패키징, 인스톨러, 아키텍처 그래프, 의미 검색, 클라우드 동기화, 팀 기능, 다른 OS 지원, 지난 세션 transcript 일괄 가져오기.
@@ -353,6 +370,7 @@ P1 Codex                                    [- - - -]  (MVP 이후)
 | M5 안정화 | 마스킹 강화, 재부팅 복구, 버그 수정, 데이터 정리(보존 기간, `forget`, `export`) | 12장 전체 통과, 1주일 동안 손 안 대고 수집 유지 |
 | P1 Codex 수집 | `providers/codex.py`, turn\_id 매핑 | Codex 세션이 같은 노트 흐름으로 나옴 (근거 수준 Correlated) |
 | P1 트러블슈팅 검색 | `vibelog search` | 실사용 DB에서 지난 오류 메시지로 항목을 찾아 원인·해결을 봄 |
+| P1 주간 회고 | `vibelog week` | 실제 주간 회고 한 번을 `vibelog week` 화면으로 진행함 |
 | P1 Troubleshooting | 노트 스키마 `troubleshooting[]`, troubleshooting 테이블, Notion Troubleshooting DB | 실사용 세션의 실패 명령이 Troubleshooting 페이지로 게시되고, 증상·원인·해결이 근거와 함께 남음 |
 
 한 단계가 계획보다 1주 넘게 밀리면 일정을 미루지 않고 그 단계의 범위를 줄입니다. 예를 들어 M4가 밀리면 DB 자동 생성을 빼고 Notion에서 수동으로 만듭니다.
@@ -396,6 +414,10 @@ P1 Codex                                    [- - - -]  (MVP 이후)
 - [x] (P1) `vibelog search` 결과는 최신순이고 `--project`, `--limit`을 따르며, 다시 만든 노트에서 빠진 항목은 나오지 않는다.
 - [x] (P1) `vibelog search`는 Notion 설정 없이 동작하고 외부로 요청을 보내지 않는다.
 - [x] (P1) 명령 출력의 색상 코드는 자료·항목에 남지 않고, 색상 코드 잔해가 섞인 검색어(`Error: [2mexpect([2`)로도 항목을 찾는다.
+- [x] (P1) `vibelog week`는 월~일 주마다 그 주에 만든 노트 중 Published 수를 세고, 최근 4주 승인 수와 목표 연속 달성 주 수를 보여준다. `--last`는 지난 주를 본다.
+- [x] (P1) `vibelog week`는 Draft 노트 전부와 미해결 트러블슈팅 전부를 보여주고, Published 노트와 해결·빠진 항목은 보여주지 않는다.
+- [x] (P1) `vibelog week`는 그 주에 시작한 세션 중 노트가 없는 것을 보여주고, 변경 파일 0개이고 턴 3개 미만인 세션은 뺀다.
+- [x] (P1) `vibelog week`는 Notion 설정 없이 동작하고 외부로 요청을 보내지 않는다.
 
 ## 13. 저장소 구조
 
@@ -416,7 +438,7 @@ vibelog/
     schema.py        # Pydantic 노트 스키마
     notion.py        # upsert, 재시도, 상태 가져오기
     db.py            # 연결, 마이그레이션
-    cli.py           # typer: add, move, pause, resume, note, sync, notion-setup, forget, export, doctor, install-hooks, sessions, search
+    cli.py           # typer: add, move, pause, resume, note, sync, notion-setup, forget, export, doctor, install-hooks, sessions, search, week
   migrations/
     001_init.sql
   prompts/
