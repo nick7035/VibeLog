@@ -1,6 +1,16 @@
-# VibeLog PRD v1.7 (1인 개발판)
+# VibeLog PRD v1.8 (1인 개발판)
 
 Nov 16, 2026 · @지욱
+
+## v1.7 대비 변경 요약 (v1.8)
+
+Notion에서 정리한 노트(Status를 Archived로 바꿨거나 페이지를 휴지통으로 보낸 것)를 로컬에서도 "보관"으로 기억합니다. v1.7까지는 이런 노트가 로컬에 Draft로 남아 `vibelog week`의 "정리할 Draft"에서 빠지지 않았습니다.
+
+| 항목 | v1.7 | v1.8 | 이유 |
+| --- | --- | --- | --- |
+| notes 테이블 | status만 | `archived`(0/1) 추가 | Archived·휴지통은 승인 상태와 별개라 status를 덮어쓰지 않고 따로 표시 |
+| `vibelog sync` | Draft/Published만 가져옴, Archived·휴지통은 무시 | Archived·휴지통이면 보관으로 표시, 되돌리면 해제 | Notion에서 정리한 것을 로컬이 알게 하기 |
+| `vibelog week` | Draft·미해결 항목 전부 | 보관한 노트와 그 항목은 뺌 | 이미 정리한 것을 회고 때마다 다시 보지 않기 |
 
 ## v1.6 대비 변경 요약 (v1.7)
 
@@ -111,10 +121,10 @@ MVP의 성공은 "8주 뒤에도 지난 작업을 다시 시작할 때 노트로
 **주간 회고 (P1):** `vibelog week`는 로컬 DB만 읽어 한 주를 보여줍니다. Notion과 `claude -p`는 쓰지 않습니다. 승인 상태는 마지막 `vibelog note`/`vibelog sync`에서 Notion에서 가져온 값이라, 화면에 그 점을 적습니다. 자기 체감 지표는 기록하지 않습니다.
 
 - 한 주는 로컬 시각 월요일부터 일요일까지입니다. 기본은 이번 주, `--last`는 지난 주입니다.
-- 승인: 그 주에 만든 노트 중 Published 수와 목표(3). 최근 4주의 주별 승인 수와 목표를 연속으로 채운 주 수. 진행 중인 이번 주가 아직 목표에 못 미치면 연속 주 수는 지난 주부터 셉니다.
-- 정리할 Draft: 주와 상관없이 Draft인 노트 전부, 오래된 순. 날짜, 프로젝트, 제목, Notion 링크(게시된 경우).
-- 노트가 없는 세션: 그 주에 시작한 세션 중 세션 노트가 없는 것. 기본 `vibelog note`처럼 변경 파일 0개이고 턴이 3개 미만인 세션은 뺍니다. `vibelog note --session`에 쓸 세션 id를 보여줍니다.
-- 미해결 트러블슈팅: 주와 상관없이 미해결인 항목 전부(다시 만든 노트에서 빠진 항목 제외).
+- 승인: 그 주에 만든 노트 중 Published 수와 목표(3). 승인한 뒤 보관한 노트도 셉니다. 최근 4주의 주별 승인 수와 목표를 연속으로 채운 주 수. 진행 중인 이번 주가 아직 목표에 못 미치면 연속 주 수는 지난 주부터 셉니다.
+- 정리할 Draft: 주와 상관없이 Draft인 노트 전부(보관한 노트 제외, 9장), 오래된 순. 날짜, 프로젝트, 제목, Notion 링크(게시된 경우).
+- 노트가 없는 세션: 그 주에 시작한 세션 중 세션 노트가 없는 것(보관한 노트도 노트가 있는 것으로 봄). 기본 `vibelog note`처럼 변경 파일 0개이고 턴이 3개 미만인 세션은 뺍니다. `vibelog note --session`에 쓸 세션 id를 보여줍니다.
+- 미해결 트러블슈팅: 주와 상관없이 미해결인 항목 전부(다시 만든 노트에서 빠진 항목과 보관한 노트의 항목 제외).
 
 ## 3. MVP 범위
 
@@ -282,7 +292,7 @@ SQLite 파일 하나(`%LOCALAPPDATA%\VibeLog\vibelog.db`)가 원본이고 Notion
 | turns | id, session\_id, ordinal, external\_turn\_id, prompt\_text, assistant\_text, tree\_before, tree\_after, status | (session\_id, ordinal) UNIQUE |
 | events | id, session\_id, turn\_id, event\_name, tool\_name, payload\_json, source\_fingerprint, received\_at, exit\_code | source\_fingerprint UNIQUE. exit\_code는 Codex 명령 종료 코드(transcript에서 읽음, 모르면 NULL) |
 | file\_changes | id, turn\_id, path, change\_type, patch, attribution(observed/correlated/uncertain/user) |  |
-| notes | id, project\_id, scope\_json, body\_json, status(pending/draft/published), notion\_page\_id, content\_hash, created\_at | notion\_page\_id UNIQUE |
+| notes | id, project\_id, scope\_json, body\_json, status(pending/draft/published), archived(0/1), notion\_page\_id, content\_hash, created\_at | notion\_page\_id UNIQUE |
 | note\_evidence | note\_id, ref\_id, ref\_type(event/file\_change), claim |  |
 | troubleshooting | id, note\_id, project\_id, position, status(해결/미해결), body\_json, content\_hash, notion\_page\_id, removed | (note\_id, position) UNIQUE, notion\_page\_id UNIQUE. P1 |
 
@@ -329,6 +339,7 @@ Notion은 검토 화면입니다. 노트는 Draft로 올라가고, 내가 Notion
 
 - **생성:** `notion_page_id`가 없으면 페이지를 만들고 즉시 DB에 저장합니다. 만들기 전에 VibeLog ID로 Notion을 조회해, 중간에 죽어서 생긴 고아 페이지가 있으면 그것을 쓰니다.
 - **갱신:** 토글 블록 안만 교체합니다. "내 메모"와 속성 중 Status는 절대 덮어쓰지 않습니다. 해시 비교나 버전 충돌 로직은 두지 않습니다.
+- **보관 (P1):** `vibelog sync`는 Dev Notes에서 Status가 Archived인 노트와, 페이지가 휴지통에 있거나 없어진 노트를 `archived=1`로 표시합니다. `status`(draft/published)는 바꾸지 않습니다. Status를 Draft나 Published로 되돌리거나 휴지통에서 복원하면 다음 `sync`가 보관을 풉니다. 휴지통 여부는 조회 결과에 없는 노트의 페이지를 하나씩 확인해 알아내며, 이미 보관으로 표시한 노트는 다시 확인하지 않습니다. 게시하다가 페이지가 휴지통에 있는 것을 알게 됐을 때도 보관으로 표시합니다. 보관한 노트는 `vibelog sessions`에 `archived`로 나오고, `vibelog search`는 그 항목도 계속 찾습니다(지난 해결책은 여전히 쓸모가 있음).
 - **내가 토글 안을 고쳤다면:** 재생성은 명령에 `--force`를 붙였을 때만 합니다. 기본은 Published 노트를 다시 쓰지 않는 것입니다.
 - **오류:** 429·529는 `Retry-After`만큼 기다린 뒤, 5xx와 네트워크 오류는 지수 백오프로 최대 5회 재시도합니다. 단, 페이지 생성과 블록 추가는 실패 응답을 받아도 저장됐을 수 있어 5xx와 응답 유실 때 그 자리에서 다시 보내지 않고, 다음 실행의 조회·재작성에 맡깁니다(중복 방지). 그 뒤에도 실패하면 `sync_error`에 남기고 다음 실행에서 다시 시도합니다. 요청은 초당 평균 3회 이하로 맞춥니다.
 - **API 버전:** `Notion-Version: 2026-03-11`. database\_id와 data\_source\_id를 구분하고, 삭제 여부는 `in_trash` 필드를 씁니다.
@@ -418,6 +429,9 @@ P1 Codex                                    [- - - -]  (MVP 이후)
 - [x] (P1) `vibelog week`는 Draft 노트 전부와 미해결 트러블슈팅 전부를 보여주고, Published 노트와 해결·빠진 항목은 보여주지 않는다.
 - [x] (P1) `vibelog week`는 그 주에 시작한 세션 중 노트가 없는 것을 보여주고, 변경 파일 0개이고 턴 3개 미만인 세션은 뺀다.
 - [x] (P1) `vibelog week`는 Notion 설정 없이 동작하고 외부로 요청을 보내지 않는다.
+- [x] (P1) `vibelog sync`는 Notion에서 Status가 Archived이거나 페이지가 휴지통에 있는 노트를 보관으로 표시하고, 되돌리면 보관을 푼다. 승인 상태(draft/published)는 바꾸지 않는다.
+- [x] (P1) 보관한 노트는 `vibelog week`의 정리할 Draft에, 그 노트의 항목은 미해결 트러블슈팅에 나오지 않는다. 그 세션은 노트가 없는 세션에도 나오지 않는다.
+- [x] (P1) 이미 보관으로 표시한 노트는 다음 `sync`에서 Notion 페이지를 다시 조회하지 않는다.
 
 ## 13. 저장소 구조
 

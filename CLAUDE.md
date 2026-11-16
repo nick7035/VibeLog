@@ -5,7 +5,7 @@ Claude Code·Codex CLI 작업을 Hook으로 수집해, 실제 코드 변경을 �
 
 ## 현재 단계
 
-- 진행 중: P1 주간 회고 `vibelog week` (PRD v1.7. 구현과 12장 테스트는 2026-11-16에 끝남. 완료 조건인 "실제 주간 회고 한 번을 `vibelog week` 화면으로 진행"은 사용자 확인이 남음). 실사용 관찰(PRD 14장 2주 확인)은 2026-11-16 사용자 판단으로 완료, 이후 관찰은 단계 진행과 함께 한다
+- 진행 중: P1 주간 회고 `vibelog week` (PRD v1.7, 보관 처리는 v1.8. 구현과 12장 테스트는 2026-11-16에 끝남. 완료 조건인 "실제 주간 회고 한 번을 `vibelog week` 화면으로 진행"은 사용자 확인이 남음). 실사용 관찰(PRD 14장 2주 확인)은 2026-11-16 사용자 판단으로 완료, 이후 관찰은 단계 진행과 함께 한다
 - 완료: P1 트러블슈팅 검색 `vibelog search` (2026-11-16, PRD v1.6. 실사용 DB에서 Playwright 오류 문구로 pixel-spike 항목을 찾음, 명령 출력의 ANSI 색상 코드 제거)
 - 완료: P1 Troubleshooting DB (2026-11-16, PRD v1.5. 실사용 세션 eac3e06d의 실패 명령 3개가 Troubleshooting 페이지 2개(해결)로 게시됨, 같은 원인 실패는 한 항목으로 묶임)
 - 완료: Codex apply\_patch 근거 (2026-11-09, PRD v1.4: apply\_patch 변경은 Observed, 셸 명령 변경은 Correlated)

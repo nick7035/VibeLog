@@ -5,7 +5,8 @@
   만들기 전에 VibeLog ID로 조회해 고아 페이지가 있으면 그것을 쓴다.
 - 갱신: 토글 안만 지우고 다시 쓴다. "내 메모"는 건드리지 않고, Status는 보내지 않는다.
   토글을 다시 쓰다 끊겨도 synced_hash가 그대로라 다음 실행이 처음부터 다시 쓴다.
-- 가져오기(pull): Dev Notes의 Status를 notes.status에 반영한다. Archived는 로컬 상태에 대응값이 없어 그대로 둔다.
+- 가져오기(pull): Dev Notes의 Status를 notes.status에 반영한다. Archived이거나 페이지가 휴지통에 있으면
+  notes.archived로 표시한다 (status는 그대로). 되돌리면 푼다.
 - Troubleshooting(P1): 노트를 올린 뒤 그 노트의 항목을 Dev Note·Project 관계로 올린다. 생성·고아 조회·토글 교체는 노트와 같고,
   항목은 노트에서 파생된 값이라 Status(해결/미해결)도 갱신 때 보낸다. removed 항목은 페이지를 휴지통으로 보내고 행을 지운다.
   v1.5 전에 notion-setup을 했다면(설정에 DB가 없으면) 처음 올릴 때 허브 아래에 Troubleshooting DB를 만든다.
@@ -469,6 +470,8 @@ def publish(conn: sqlite3.Connection, api: Client, config: dict, row: sqlite3.Ro
     page_id = row["notion_page_id"]
     if page_id and api.request("GET", f"/pages/{page_id}")["in_trash"]:
         _mark_synced(conn, row)  # 내가 지운 페이지다. 되살리지도, 새로 만들지도 않는다
+        with conn:
+            conn.execute("UPDATE notes SET archived = 1 WHERE id = ?", (row["id"],))
         return False
     if not page_id:
         orphan = next(api.query(config["notes_data_source_id"],
@@ -486,16 +489,20 @@ def publish(conn: sqlite3.Connection, api: Client, config: dict, row: sqlite3.Ro
     return True
 
 
-def trash_page(api: Client, page_id: str) -> None:
-    """페이지를 휴지통으로 보낸다. 이미 휴지통에 있거나 없어진 페이지면 할 일이 없다."""
+def _page_gone(api: Client, page_id: str) -> bool:
+    """페이지가 휴지통에 있거나 없어졌는지."""
     try:
-        if api.request("GET", f"/pages/{page_id}")["in_trash"]:
-            return
+        return bool(api.request("GET", f"/pages/{page_id}")["in_trash"])
     except NotionError as e:
         if e.status == 404:
-            return
+            return True
         raise
-    api.request("PATCH", f"/pages/{page_id}", {"in_trash": True}, repeatable=True)
+
+
+def trash_page(api: Client, page_id: str) -> None:
+    """페이지를 휴지통으로 보낸다. 이미 휴지통에 있거나 없어진 페이지면 할 일이 없다."""
+    if not _page_gone(api, page_id):
+        api.request("PATCH", f"/pages/{page_id}", {"in_trash": True}, repeatable=True)
 
 
 def _pending(conn: sqlite3.Connection) -> list[sqlite3.Row]:
@@ -619,19 +626,30 @@ def entry_pages(conn: sqlite3.Connection, note_id: str) -> list[str]:
 
 
 def pull(conn: sqlite3.Connection, api: Client, config: dict, report: SyncReport) -> None:
+    """Dev Notes의 Status를 가져온다. Archived와 휴지통은 notes.archived로 표시하고 status는 그대로 둔다 (PRD 9장 보관)."""
+    listed = set()
     for page in api.query(config["notes_data_source_id"]):
         props = page["properties"]
         note_id = _plain(props["VibeLog ID"]["rich_text"])
         name = (props["Status"]["select"] or {}).get("name")
-        status = STATUS_FROM_NOTION.get(name)
-        if not status:
+        listed.add(note_id)
+        row = conn.execute("SELECT * FROM notes WHERE id = ?", (note_id,)).fetchone()
+        if row is None or row["status"] == "pending" or name not in (*STATUS_FROM_NOTION, "Archived"):
+            continue
+        status, archived = STATUS_FROM_NOTION.get(name, row["status"]), int(name == "Archived")
+        if (status, archived) == (row["status"], row["archived"]):
             continue
         with conn:
-            updated = conn.execute("UPDATE notes SET status = ?, updated_at = ? WHERE id = ? AND status NOT IN (?, 'pending')",
-                                   (status, db.now(), note_id, status)).rowcount
-        if updated:
-            row = conn.execute("SELECT * FROM notes WHERE id = ?", (note_id,)).fetchone()
-            report.pulled.append(f"{_stored_title(row)}: {name}")
+            conn.execute("UPDATE notes SET status = ?, archived = ?, updated_at = ? WHERE id = ?",
+                         (status, archived, db.now(), note_id))
+        report.pulled.append(f"{_stored_title(row)}: {name}")
+    # 휴지통의 페이지는 조회 결과에 없다. 아직 보관으로 표시하지 않은 것만 하나씩 확인한다
+    for row in conn.execute("SELECT * FROM notes WHERE archived = 0 AND notion_page_id IS NOT NULL").fetchall():
+        if row["id"] in listed or not _page_gone(api, row["notion_page_id"]):
+            continue
+        with conn:
+            conn.execute("UPDATE notes SET archived = 1, updated_at = ? WHERE id = ?", (db.now(), row["id"]))
+        report.pulled.append(f"{_stored_title(row)}: 휴지통")
 
 
 # ---------- 명령 본체 ----------

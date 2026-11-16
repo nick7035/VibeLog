@@ -287,7 +287,8 @@ WEEKS_SHOWN = 4
 def week_review(conn, last: bool = False, today: date | None = None) -> dict:
     """`vibelog week`용 (PRD 2장 "주간 회고"). 로컬 DB만 읽는다. 한 주는 로컬 시각 월~일.
 
-    승인 수는 노트를 만든 날짜의 주로 센다 (승인한 시각은 DB에 없다).
+    승인 수는 노트를 만든 날짜의 주로 센다 (승인한 시각은 DB에 없다). 보관한 노트(notes.archived)는 Draft와
+    미해결 항목에서 빼고, 승인 수에는 넣는다.
     """
     today = today or date.today()
     week = timedelta(weeks=1)
@@ -314,7 +315,7 @@ def week_review(conn, last: bool = False, today: date | None = None) -> dict:
 
     drafts = [{"date": _local_date(n["created_at"]).strftime("%m-%d"), "project": n["project"],
                "title": json.loads(n["body_json"])["note"]["title"], "notion_page_id": n["notion_page_id"]}
-              for n in notes if n["status"] == "draft"]
+              for n in notes if n["status"] == "draft" and not n["archived"]]
 
     sessions = []
     for s in conn.execute("SELECT s.*, p.name AS project FROM sessions s JOIN projects p ON p.id = s.project_id"
@@ -339,7 +340,8 @@ def week_review(conn, last: bool = False, today: date | None = None) -> dict:
                "title": json.loads(r["body_json"])["issue"]["title"], "notion_page_id": r["notion_page_id"]}
               for r in conn.execute(
                   "SELECT t.*, p.name AS project FROM troubleshooting t JOIN projects p ON p.id = t.project_id"
-                  " WHERE t.removed = 0 AND t.status = '미해결' ORDER BY t.created_at, t.position")]
+                  " JOIN notes n ON n.id = t.note_id"
+                  " WHERE t.removed = 0 AND t.status = '미해결' AND n.archived = 0 ORDER BY t.created_at, t.position")]
 
     return {"monday": monday, "sunday": monday + timedelta(days=6), "current": monday == this_monday,
             "approved": approved.get(monday, 0), "goal": WEEK_GOAL, "streak": streak,
@@ -363,7 +365,7 @@ def list_sessions(conn, limit: int) -> list[dict]:
             "tool": "Codex" if r["provider"] == "codex" else "Claude",
             "started": started.strftime("%m-%d %H:%M"), "turns": r["turns"],
             "changes": _ai_change_count(conn, _session_turns(conn, r["id"])),
-            "note": note["status"] if note else "-",
+            "note": ("archived" if note["archived"] else note["status"]) if note else "-",
             "title": json.loads(note["body_json"])["note"]["title"] if note and note["body_json"] else None,
             "question": " ".join((r["first_prompt"] or "").split())[:200],  # 화면 길이는 cli가 자른다
         })

@@ -5,7 +5,7 @@ Claude Code·Codex CLI 작업을 Hook으로 수집해, **실제 코드 변경을
 > "내가 물어본 것 → AI가 바꾼 코드 → 결정과 이유 → 검증 여부 → 남은 일"을 한 노트로 잇는다.
 
 - 1인 개발, 개인 사용 전용 (Windows 11, Python 3.12+, Claude Code 구독)
-- 전체 요구사항: [`docs/PRD.md`](docs/PRD.md) (v1.7)
+- 전체 요구사항: [`docs/PRD.md`](docs/PRD.md) (v1.8)
 - 설치·사용 가이드: [`docs/GUIDE.md`](docs/GUIDE.md)
 - 작업 규칙: [`CLAUDE.md`](CLAUDE.md)
 
@@ -63,7 +63,7 @@ vibelog note --commit <sha>   # 커밋에 들어간 변경
 vibelog note --since 2h       # 최근 2시간
 vibelog sessions              # 최근 세션 한 줄씩 (둘째 칸 8자리를 --session에, *는 진행 중)
 vibelog search <오류 메시지>   # 지난 트러블슈팅 항목의 원인·해결 (로컬 DB만, --project, --limit)
-vibelog sync                  # 승인 상태 동기화, 밀린 게시 재시도
+vibelog sync                  # 승인·보관(Archived, 휴지통) 상태 동기화, 밀린 게시 재시도
 vibelog week [--last]         # 주간 회고: 승인 수(목표 3), Draft·노트 없는 세션·미해결 트러블슈팅 (로컬 DB만)
 
 vibelog pause [프로젝트] / vibelog resume
@@ -104,7 +104,7 @@ README.md                   이 문서
 CLAUDE.md                   Claude Code 작업 규칙
 pyproject.toml              패키지 정의 (uv)
 docs/PRD.md                 요구사항 (기준 문서)
-migrations/                 001 수집, 002 턴 키, 003 파일 변경, 004 노트, 005 Notion, 006 종료 코드
+migrations/                 001 수집, 002 턴 키, 003 파일 변경, 004 노트, 005 Notion, 006 종료 코드, 007 Troubleshooting, 008 보관
 src/vibelog/hook.py         Hook 진입점: stdin → 등록 확인 → 마스킹 → 스풀 (표준 라이브러리만)
 src/vibelog/ingest.py       스풀 → SQLite, 중복 제거, 세션·턴 조립, 변경 귀속
 src/vibelog/providers/      Claude·Codex 이벤트 정규화 (Codex 종료 코드는 transcript에서 읽음)

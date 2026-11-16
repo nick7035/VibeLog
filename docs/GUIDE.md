@@ -140,7 +140,7 @@ vibelog note --commit a981a4b    # 그 커밋에 들어간 변경 (프로젝트 
 
 1. Dev Notes에서 Draft 노트를 연다.
 2. AI가 쓴 내용은 토글 안에 있다. 내 생각은 **"내 메모"** 아래에 적는다 (노트를 다시 만들어도 덮어쓰지 않는다).
-3. 괜찮으면 Status를 `Published`로 바꾼다.
+3. 괜찮으면 Status를 `Published`로 바꾼다. 남길 필요가 없는 노트는 `Archived`로 바꾼다.
 4. 승인 상태를 로컬에 반영한다.
 
 ```powershell
@@ -264,7 +264,7 @@ vibelog resume C:\path\to\repo
 | 2 | 세션 id 앞 8자리. `--session`에 쓴다 |
 | 3 | 프로젝트 |
 | 4 | 도구. 뒤의 `*`는 진행 중인 세션 |
-| 5 | 노트 상태: `-`(없음), `pending`(생성 실패, 재시도 대기), `draft`, `published` |
+| 5 | 노트 상태: `-`(없음), `pending`(생성 실패, 재시도 대기), `draft`, `published`, `archived`(Notion에서 보관·휴지통) |
 | 6 | 노트 제목 (Notion 페이지와 같음). 노트가 없으면 첫 질문 |
 
 | 옵션 | 기본 | 설명 |
@@ -295,7 +295,10 @@ vibelog resume C:\path\to\repo
 2. Notion Dev Notes의 Status(Draft/Published)를 로컬 DB에 반영한다.
 3. 아직 올라가지 않았거나 내용이 바뀐 노트를 게시한다.
 
-Notion에서 휴지통으로 보낸 페이지는 다시 만들지 않고 건너뛴다. `Archived`는 로컬 상태에 영향을 주지 않는다.
+**보관.** Notion에서 Status를 `Archived`로 바꾸거나 페이지를 휴지통으로 보내면 `sync`가 그 노트를 보관으로 표시한다.
+보관한 노트는 `vibelog week`의 정리할 Draft와 미해결 트러블슈팅에서 빠지고, `vibelog sessions`에 `archived`로 나온다.
+Status를 Draft나 Published로 되돌리거나 휴지통에서 복원하면 다음 `sync`가 보관을 푼다. 승인 상태는 바뀌지 않는다.
+휴지통으로 보낸 페이지는 다시 만들지 않는다.
 
 ### `vibelog search <찾을 말...>`
 
@@ -335,7 +338,7 @@ Notion에서 휴지통으로 보낸 페이지는 다시 만들지 않고 건너�
 
 - **승인:** 그 주에 **만든** 노트 중 Published 수다. 승인한 날짜가 아니라 노트를 만든 날짜의 주로 센다.
 - **목표 연속 달성:** 주 3개 승인을 연속으로 채운 주 수. 진행 중인 이번 주가 아직 3개가 안 되면 지난 주부터 센다.
-- **정리할 Draft, 미해결 트러블슈팅:** 주와 상관없이 전부, 오래된 순.
+- **정리할 Draft, 미해결 트러블슈팅:** 주와 상관없이 전부, 오래된 순. Notion에서 보관(Archived)하거나 휴지통으로 보낸 노트와 그 항목은 빠진다. 더 볼 필요가 없는 Draft는 Notion에서 Archived로 바꾸고 `vibelog sync`를 실행한다.
 - **노트가 없는 세션:** 그 주에 시작한 세션 중 세션 노트가 없는 것. 변경 파일이 없고 턴이 3개 미만인 세션은 뺀다. 생성에 실패해 대기 중인 노트의 세션은 여기에 나온다.
 - Notion을 조회하지 않으므로 최신 승인 상태를 보려면 먼저 `vibelog sync`를 실행한다.
 
