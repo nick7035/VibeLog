@@ -28,7 +28,7 @@ Claude Code·Codex CLI 작업을 Hook으로 수집해, **실제 코드 변경을
 | P1 | Codex CLI 수집 (turn_id, transcript 종료 코드, apply_patch는 Observed·셸 변경은 Correlated) | 완료 (2026-11-09) |
 | P1 | Troubleshooting: 실패한 명령 → 증상·원인·해결, Notion Troubleshooting DB | 완료 (2026-11-16) |
 | P1 | 트러블슈팅 검색 `vibelog search` | 완료 (2026-11-16) |
-| P1 | 주간 회고 `vibelog week` | 구현 완료 (2026-11-16), 실제 회고 1회 확인 남음 |
+| P1 | 주간 회고 `vibelog week`, 보관한 노트 반영 | 완료 (2026-11-16) |
 
 ## 동작 방식
 
