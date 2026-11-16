@@ -54,6 +54,10 @@ MAX_QUESTION = 4_000
 MAX_BEFORE = 400           # 질문 바로 앞 Claude 메시지의 끝부분
 MAX_ERROR = 1_500          # 트러블슈팅 항목에 붙이는 오류 출력
 EXCLUDED_OUTPUT = "(출력 생략: 제외 경로를 다룬 명령)"
+# 터미널 색상·제어 코드 (CSI, OSC). 테스트 도구 출력에 섞여 오고, 그대로 두면 노트·Notion에 `[2m` 같은 잔해가 보인다
+ANSI = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|[@-Z\\-_])")
+# 검색용: 복사하면 ESC가 빠지고 `[2m`, 끝이 잘린 `[2` 같은 잔해가 남는다. 검색어와 저장된 글 양쪽에서 지운다
+_ANSI_LEFTOVER = re.compile(r"\[(?:[0-9;]+m?|m)")
 
 COMMAND_TOOLS = ("Bash", "PowerShell")
 TEST_COMMAND = re.compile(
@@ -241,6 +245,41 @@ def _open_note(conn, plan: Plan) -> str:
     return note_id
 
 
+def _searchable(text: str) -> str:
+    """검색 비교용: 색상 코드와 그 잔해를 지우고, 공백을 하나로, 대소문자를 무시한다."""
+    return " ".join(_ANSI_LEFTOVER.sub("", ANSI.sub("", text)).split()).casefold()
+
+
+def search_troubleshooting(conn, terms: list[str], project: str | None = None, limit: int = 10) -> list[dict]:
+    """`vibelog search`용 (PRD 9장 "트러블슈팅 검색"). 로컬 DB만 읽는다.
+
+    검색어가 모두 들어간 항목만(AND, 대소문자 무시) 최신순으로. 대상은 제목·증상·원인·해결·상태·실패 명령과 오류 출력.
+    """
+    needles = [n for n in (_searchable(t) for t in terms) if n]
+    if not needles:
+        return []
+    rows = conn.execute(
+        "SELECT t.*, p.name AS project, n.body_json AS note_body FROM troubleshooting t"
+        " JOIN projects p ON p.id = t.project_id JOIN notes n ON n.id = t.note_id"
+        " WHERE t.removed = 0 AND (? IS NULL OR p.name = ?) ORDER BY t.created_at DESC, t.position DESC",
+        (project, project)).fetchall()
+    found = []
+    for r in rows:
+        item = json.loads(r["body_json"])["issue"]
+        logs = [*item.get("failures", []), *item.get("fixed", [])]
+        haystack = _searchable("\n".join([item["title"], item["symptom"], item["cause"], item["resolution"],
+                                          item["status"], *(f"{log['command']}\n{log['output']}" for log in logs)]))
+        if not all(n in haystack for n in needles):
+            continue
+        note = json.loads(r["note_body"])["note"]["title"] if r["note_body"] else ""
+        found.append({"date": _local_date(r["created_at"]).strftime("%m-%d"), "project": r["project"],
+                      "status": r["status"], "title": item["title"], "cause": item["cause"],
+                      "resolution": item["resolution"], "note": note, "notion_page_id": r["notion_page_id"]})
+        if len(found) >= limit:
+            break
+    return found
+
+
 def list_sessions(conn, limit: int) -> list[dict]:
     """최근 세션부터, 턴이 있는 것만 (턴이 없으면 노트를 만들 수 없다). `vibelog sessions`용."""
     rows = conn.execute(
@@ -399,6 +438,7 @@ def gather(conn, project: sqlite3.Row, scope: dict) -> Material:
                     output = "\n".join(str(response.get(k) or "") for k in ("stdout", "stderr")).strip()
                 else:
                     output = str(response or "")
+                output = ANSI.sub("", output)
                 if e["exit_code"] is not None and e["exit_code"] != 0:
                     failed = True
                 # Codex는 종료 코드가 transcript에만 있다. 못 읽었으면 결과를 모른다

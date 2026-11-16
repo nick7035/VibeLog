@@ -26,6 +26,7 @@ Claude Code·Codex CLI 작업을 Hook으로 수집해, **실제 코드 변경을
 | M5 | 안정화: 마스킹 강화, 중단·재부팅 복구, 보존 기간, `forget`·`export`·`move` | 완료 (2026-11-09) |
 | P1 | Codex CLI 수집 (turn_id, transcript 종료 코드, apply_patch는 Observed·셸 변경은 Correlated) | 완료 (2026-11-09) |
 | P1 | Troubleshooting: 실패한 명령 → 증상·원인·해결, Notion Troubleshooting DB | 완료 (2026-11-16) |
+| P1 | 트러블슈팅 검색 `vibelog search` | 완료 (2026-11-16) |
 
 ## 동작 방식
 
@@ -59,6 +60,7 @@ vibelog note --session <id>   # 특정 세션
 vibelog note --commit <sha>   # 커밋에 들어간 변경
 vibelog note --since 2h       # 최근 2시간
 vibelog sessions              # 최근 세션 한 줄씩 (둘째 칸 8자리를 --session에, *는 진행 중)
+vibelog search <오류 메시지>   # 지난 트러블슈팅 항목의 원인·해결 (로컬 DB만, --project, --limit)
 vibelog sync                  # 승인 상태 동기화, 밀린 게시 재시도
 
 vibelog pause [프로젝트] / vibelog resume

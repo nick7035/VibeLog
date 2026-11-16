@@ -1,6 +1,14 @@
-# VibeLog PRD v1.5 (1인 개발판)
+# VibeLog PRD v1.6 (1인 개발판)
 
 Nov 16, 2026 · @지욱
+
+## v1.5 대비 변경 요약 (v1.6)
+
+Troubleshooting 기록을 터미널에서 찾습니다. 같은 오류를 다시 만났을 때 Notion을 열지 않고 오류 메시지로 지난 원인과 해결을 봅니다. 로컬 DB만 읽고 외부로 아무것도 보내지 않습니다.
+
+| 항목 | v1.5 | v1.6 | 이유 |
+| --- | --- | --- | --- |
+| 명령 | - | `vibelog search <검색어…> [--project] [--limit]` | 오류를 다시 만났을 때 지난 해결을 바로 찾기 |
 
 ## v1.4 대비 변경 요약 (v1.5)
 
@@ -105,6 +113,7 @@ MVP는 "Claude Code 세션 하나가 근거 있는 Notion 노트 하나가 되�
 | P0 | 수집 일시정지, 제외 경로, 비밀정보 마스킹 | 보안은 나중으로 미루지 않음 |
 | P1 | Codex CLI 수집 (Git diff 중심) | Claude 파이프라인이 안정된 뒤 |
 | P1 | Troubleshooting DB, 오류 원인 추적 | 실패한 명령이 근거 (7장, 9장) |
+| P1 | 트러블슈팅 검색 `vibelog search` | 로컬 DB만 읽음 (9장) |
 | P2 | Tree-sitter 구조 해설, 로컬 웹 UI | 필요성이 확인될 때만 |
 
 **하지 않는 것:** 복습·퀴즈·개념 DB, 데스크톱 앱 패키징, 인스톨러, 아키텍처 그래프, 의미 검색, 클라우드 동기화, 팀 기능, 다른 OS 지원, 지난 세션 transcript 일괄 가져오기.
@@ -235,7 +244,7 @@ git write-tree    # → 트리 해시를 이벤트에 기록
 - 항목 필드: `title`(오류 한 줄 요약), `symptom`(증상), `cause`(원인), `resolution`(해결, 못 풀었으면 빈 문자열), `failure_refs[]`(그 실패 명령의 `E` ID), `fixed_refs[]`(고친 뒤 성공한 명령의 `E` ID), `evidence_refs[]`(원인·해결 설명의 근거).
 - 검사: `failure_refs`에 자료의 실패 명령이 하나도 없으면 항목을 버립니다(근거가 실패 명령이 아닌 항목은 트러블슈팅이 아님). `evidence_refs` 규칙은 다른 주장과 같아 근거 없는 원인 설명은 "추론"입니다.
 - 상태: `fixed_refs`에 마지막 실패보다 뒤에 성공한 명령이 있을 때만 "해결", 아니면 "미해결"입니다. AI가 해결했다고 써도 성공 명령 근거가 없으면 "미해결"입니다(검증 규칙과 같음).
-- 항목에는 실패 명령과 오류 출력 앞부분(마스킹 후, 제외 경로를 다룬 명령이면 생략)을 VibeLog가 그대로 붙입니다.
+- 항목에는 실패 명령과 오류 출력 앞부분(마스킹 후, 제외 경로를 다룬 명령이면 생략)을 VibeLog가 그대로 붙입니다. 명령 출력의 터미널 색상 코드(ANSI)는 자료에 넣기 전에 지웁니다.
 
 **프롬프트 점수:** 범위 안 내 질문 전체를 노트당 점수 1개로 채점합니다. 고정 루브릭 5항목, 항목당 0~20점: 목표 명확성, 맥락·제약 제공, 범위 적절성, 완료 기준, 재지시 적음(같은 요청을 고쳐 다시 말한 횟수가 적을수록 높음). 총점은 모델이 아니라 VibeLog가 항목 점수(0~20으로 자름)를 더해 계산하고, 빠진 항목은 0점입니다. 피드백은 잘한 점, 개선할 점(문제와 고친 방법), 다시 쓴 예시 프롬프트 1개입니다. 항목 평가와 피드백에도 근거 ID(해당 질문의 `E` ID)를 붙이고, 없으면 "추론"입니다. 질문이 없는 범위는 채점하지 않습니다.
 
@@ -288,6 +297,12 @@ Notion은 검토 화면입니다. 노트는 Draft로 올라가고, 내가 Notion
 
 **Troubleshooting 동기화 (P1):** 노트를 게시한 뒤 그 노트의 항목을 올립니다(Dev Note 관계에 노트 페이지가 필요). 생성·고아 조회·재시도는 노트와 같습니다. 페이지 본문도 "내 메모" + 토글 구성이고 토글 안만 교체합니다. 항목은 노트에서 파생된 값이라 Status도 갱신 때 덮어씁니다. 노트를 다시 만들어 항목이 줄면 남은 항목의 페이지는 다음 게시 때 휴지통으로 보냅니다. `notion-setup`을 v1.5 전에 했다면 다음 게시 때 허브 아래에 Troubleshooting DB를 만듭니다.
 
+**트러블슈팅 검색 (P1):** `vibelog search <검색어…>`는 로컬 troubleshooting 테이블에서 항목을 찾습니다. Notion과 `claude -p`는 쓰지 않습니다.
+
+- 검색 대상: 제목, 증상, 원인, 해결, 상태(해결/미해결), 실패 명령과 오류 출력. 검색어가 여러 개면 모두 들어간 항목만(AND), 대소문자 구분 없이 찾습니다. 색상 코드와, 복사하면서 남은 잔해(`[2m`, `[22`)는 검색어와 저장된 글 양쪽에서 무시합니다.
+- 다시 만든 노트에서 빠진 항목(removed)은 찾지 않습니다.
+- 결과는 최신순으로 `--limit`개(기본 10)까지: 날짜, 프로젝트, 상태, 제목, 원인, 해결, 노트 제목, Notion 링크(게시된 경우). `--project`로 프로젝트 이름을 거릅니다.
+
 **노트 본문 구성** (위에서 아래로)
 
 1. 내 메모 (빈 영역, 내가 쓰는 곳)
@@ -337,6 +352,7 @@ P1 Codex                                    [- - - -]  (MVP 이후)
 | M4 Notion | `notion.py`, 2개 DB 자동 생성, upsert, `sync` | 노트 게시→승인까지 한 바퀴, 중복 페이지 0 |
 | M5 안정화 | 마스킹 강화, 재부팅 복구, 버그 수정, 데이터 정리(보존 기간, `forget`, `export`) | 12장 전체 통과, 1주일 동안 손 안 대고 수집 유지 |
 | P1 Codex 수집 | `providers/codex.py`, turn\_id 매핑 | Codex 세션이 같은 노트 흐름으로 나옴 (근거 수준 Correlated) |
+| P1 트러블슈팅 검색 | `vibelog search` | 실사용 DB에서 지난 오류 메시지로 항목을 찾아 원인·해결을 봄 |
 | P1 Troubleshooting | 노트 스키마 `troubleshooting[]`, troubleshooting 테이블, Notion Troubleshooting DB | 실사용 세션의 실패 명령이 Troubleshooting 페이지로 게시되고, 증상·원인·해결이 근거와 함께 남음 |
 
 한 단계가 계획보다 1주 넘게 밀리면 일정을 미루지 않고 그 단계의 범위를 줄입니다. 예를 들어 M4가 밀리면 DB 자동 생성을 빼고 Notion에서 수동으로 만듭니다.
@@ -376,6 +392,10 @@ P1 Codex                                    [- - - -]  (MVP 이후)
 - [x] (P1) 항목이 Troubleshooting DB에 Dev Note·Project 관계로 게시되고, 두 번 게시해도 페이지는 항목당 1개다.
 - [x] (P1) DB 2개로 설정된 기존 허브에서 게시하면 Troubleshooting DB가 만들어진다.
 - [x] (P1) 노트를 다시 만들어 항목이 줄면 남은 항목의 페이지는 휴지통으로 가고, `forget`은 항목 페이지도 휴지통으로 보낸다.
+- [x] (P1) `vibelog search`가 오류 출력에만 있는 문구로도 항목을 찾고, 여러 검색어는 모두 들어간 항목만 대소문자 구분 없이 찾는다.
+- [x] (P1) `vibelog search` 결과는 최신순이고 `--project`, `--limit`을 따르며, 다시 만든 노트에서 빠진 항목은 나오지 않는다.
+- [x] (P1) `vibelog search`는 Notion 설정 없이 동작하고 외부로 요청을 보내지 않는다.
+- [x] (P1) 명령 출력의 색상 코드는 자료·항목에 남지 않고, 색상 코드 잔해가 섞인 검색어(`Error: [2mexpect([2`)로도 항목을 찾는다.
 
 ## 13. 저장소 구조
 
@@ -396,7 +416,7 @@ vibelog/
     schema.py        # Pydantic 노트 스키마
     notion.py        # upsert, 재시도, 상태 가져오기
     db.py            # 연결, 마이그레이션
-    cli.py           # typer: add, move, pause, resume, note, sync, notion-setup, forget, export, doctor, install-hooks
+    cli.py           # typer: add, move, pause, resume, note, sync, notion-setup, forget, export, doctor, install-hooks, sessions, search
   migrations/
     001_init.sql
   prompts/

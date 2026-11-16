@@ -258,6 +258,32 @@ def sessions(limit: int = typer.Option(15, "--limit", help="보여줄 세션 수
         typer.echo(f"{r['started']}  {r['id']}  {r['project']:<{width}}  {tool:<7} {r['note']:<9}  {text}")
 
 
+@app.command()
+def search(
+    terms: list[str] = typer.Argument(..., help="찾을 말 (여러 개면 모두 들어간 항목만). 오류 메시지 일부를 쓰면 된다"),
+    project: Optional[str] = typer.Option(None, "--project", help="프로젝트 이름"),
+    limit: int = typer.Option(10, "--limit", help="보여줄 항목 수"),
+) -> None:
+    """지난 트러블슈팅 항목을 찾는다 (로컬 DB만 읽음). 최신순으로 원인과 해결을 보여준다."""
+    from vibelog import note as note_mod
+
+    with db.open_db() as conn:
+        found = note_mod.search_troubleshooting(conn, terms, project, limit)
+    if not found:
+        typer.echo("찾지 못했습니다.")
+        return
+    for i, r in enumerate(found):
+        if i:
+            typer.echo("")
+        typer.echo(f"{r['date']}  {r['project']}  {r['status']}  {' '.join(r['title'].split())}")
+        typer.echo(f"  원인: {' '.join(r['cause'].split())}")
+        typer.echo(f"  해결: {' '.join(r['resolution'].split()) or '(아직 못 풀었음)'}")
+        if r["note"]:
+            typer.echo(f"  노트: {r['note']}")
+        if r["notion_page_id"]:
+            typer.echo(f"  Notion: https://www.notion.so/{r['notion_page_id'].replace('-', '')}")
+
+
 # ---------- 데이터 정리 ----------
 
 def _trash_notes(conn: sqlite3.Connection, notes: list[sqlite3.Row]) -> None:

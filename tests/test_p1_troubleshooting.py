@@ -342,3 +342,19 @@ def test_export_includes_troubleshooting(home, tmp_path, monkeypatch, note_mod):
 
     (row,) = json.loads(out.read_text(encoding="utf-8"))["troubleshooting"]
     assert row["body_json"]["issue"]["title"] == "httpx가 없어 테스트 수집 실패"
+
+
+def test_color_codes_are_removed_from_command_output(home, tmp_path, monkeypatch, note_mod):
+    """실사용: Playwright 출력의 ANSI 색상 코드가 Notion에 `[2m` 같은 잔해로 보였다."""
+    proj_dir = tmp_path / "a"
+    proj_dir.mkdir()
+    output = "Error: \x1b[2mexpect(\x1b[22m\x1b[31mreceived\x1b[39m\x1b[2m)\x1b[22m\n1 failed"
+    t1_session(proj_dir, extra=[bash_event(proj_dir / "proj", "npx playwright test", output, failed=True)])
+    fake = use_claude(monkeypatch, note_mod, with_issues(issue))
+
+    cli("note")
+
+    (failure,) = json.loads(rows(home)[0]["body_json"])["issue"]["failures"]
+    assert "Error: expect(received)" in failure["output"] and "\x1b" not in failure["output"]
+    assert "\x1b" not in fake.calls[0]["prompt"] and "expect(received)" in fake.calls[0]["prompt"]
+    assert "\x1b" not in markdown(home, only_note(home)["id"])
