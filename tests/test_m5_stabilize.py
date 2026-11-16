@@ -76,6 +76,8 @@ def backdate_events(home: Path, days: int) -> None:
     ('"private_key_id": "0123abcd"', "0123abcd"),
     ("postgres://admin:s3cretpw@db.example.com:5432/app", "s3cretpw"),
     ("Authorization: Bearer abcdEFGH1234ijklMNOP5678", "abcdEFGH1234ijklMNOP5678"),
+    ("토큰 ghp_A1b2C3d4E5A1b2C3d4E5A1b2C3d4E5A1b2C3d4E5이 출력됨", "ghp_A1b2C3d4E5A1b2C3d4E5A1b2C3d4E5A1b2C3d4E5"),
+    ("키는sk-ant-api03-abcdefghijklmnopqrstuv입니다", "abcdefghijklmnopqrstuv"),
     ("eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9P", "dozjgNryP4J3jVmNHl0w5N"),
 ])
 def test_mask_catches_more_secret_shapes(text, secret):

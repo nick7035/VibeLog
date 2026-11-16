@@ -12,6 +12,8 @@
 - 자료 항목마다 근거 ID를 붙인다. E<n> = events 행, F<n> = file_changes 행.
 - evidence_refs가 없거나 자료에 없는 ID를 하나라도 가리키는 주장은 inferred(= "추론")로 표시하고, 없는 ID는 지운다.
 - verification은 모델의 답이 아니라 테스트 로그로 정한다: 로그가 없으면 "미실행", 있으면 마지막 테스트 실행 결과.
+- 트러블슈팅(P1): 실패한 명령을 가리키지 않는 항목은 버린다. 마지막 실패 뒤에 성공한 명령이 fixed_refs에 있을 때만 "해결".
+  항목에는 실패 명령과 오류 출력 앞부분을 자료에서 붙이고, troubleshooting 테이블에 항목별로 저장한다.
 
 외부 전송은 claude -p 한 곳뿐이고, `VIBELOG_DISABLE=1` 환경에서 읽기 전용 도구(Read, Grep, Glob)만 켜서 프로젝트 루트에서 실행한다.
 보내기 전에 제외 경로를 빼고 비밀정보를 한 번 더 마스킹한다 (PRD 10장).
@@ -34,7 +36,7 @@ from pydantic import ValidationError
 
 from vibelog import db
 from vibelog import hook as redact  # 제외 경로·마스킹 규칙은 Hook과 같은 것을 쓴다
-from vibelog.schema import CRITERIA, MAX_CRITERION, Claim, Note, RubricItem, prompt_schema
+from vibelog.schema import CRITERIA, MAX_CRITERION, Claim, CommandLog, Issue, Note, RubricItem, prompt_schema
 
 PROMPT_TEMPLATE = Path(__file__).resolve().parents[2] / "prompts" / "note.md"
 READONLY_TOOLS = "Read,Grep,Glob"
@@ -50,6 +52,8 @@ MAX_TEST_OUTPUT = 4_000    # 테스트 명령 출력 (끝부분 요약이 중요
 MAX_ANSWER = 3_000         # AI 답변
 MAX_QUESTION = 4_000
 MAX_BEFORE = 400           # 질문 바로 앞 Claude 메시지의 끝부분
+MAX_ERROR = 1_500          # 트러블슈팅 항목에 붙이는 오류 출력
+EXCLUDED_OUTPUT = "(출력 생략: 제외 경로를 다룬 명령)"
 
 COMMAND_TOOLS = ("Bash", "PowerShell")
 TEST_COMMAND = re.compile(
@@ -268,6 +272,9 @@ class Ref:
     id: str
     desc: str
     test: bool | None = None  # 테스트 명령이면 통과 여부
+    outcome: str = ""         # 명령이면 성공 | 실패 | 결과 모름 (트러블슈팅 검사용)
+    command: str = ""         # 명령 원문과 출력 (트러블슈팅 항목에 붙인다. 제외 경로를 다룬 명령이면 출력 없음)
+    output: str = ""
 
 
 @dataclass
@@ -403,13 +410,15 @@ def gather(conn, project: sqlite3.Row, scope: dict) -> Material:
                 if unknown:
                     is_test = False
                 status = "실패" if failed else ("결과 모름" if unknown else "성공")
+                excluded = redact.mentions_excluded(command, root, root, extra)
                 label = add("E", Ref("event", e["id"], f"명령 · {status}: {_clip(command, 80)}",
-                                     test=(not failed) if is_test else None))
+                                     test=(not failed) if is_test else None, outcome=status, command=command,
+                                     output=EXCLUDED_OUTPUT if excluded else _clip(output, MAX_ERROR)))
                 if is_test:
                     tests.append(label)
                 out += ["", f"[{label}] 명령 · {'테스트 · ' if is_test else ''}{status}", _fence(command, "shell")]
-                if redact.mentions_excluded(command, root, root, extra):
-                    out.append("(출력 생략: 제외 경로를 다룬 명령)")
+                if excluded:
+                    out.append(EXCLUDED_OUTPUT)
                 elif output:
                     out.append(_fence(_clip(output, MAX_TEST_OUTPUT if is_test else MAX_OUTPUT)))
             elif failed:
@@ -553,8 +562,39 @@ def parse(text: str) -> Note:
 
 # ---------- 검사 ----------
 
+def _ordinal(label: str) -> int:
+    """E 근거 ID의 번호. 자료에 시간순으로 붙였으므로 번호가 크면 나중 일이다."""
+    return int(label[1:])
+
+
+def _command_log(label: str, ref: Ref, with_output: bool) -> CommandLog:
+    return CommandLog(ref=label, command=redact.mask_text(ref.command),
+                      output=redact.mask_text(ref.output) if with_output else "")
+
+
+def check_troubleshooting(items: list[Issue], material: Material) -> list[Issue]:
+    """실패 명령이 없는 항목은 버리고, 해결 여부는 마지막 실패 뒤의 성공 명령으로 정한다 (PRD 7장 "트러블슈팅")."""
+    def commands(refs: list[str], outcome: str) -> list[str]:
+        unique = dict.fromkeys(str(r).strip() for r in refs)
+        return [r for r in unique if r in material.refs and material.refs[r].outcome == outcome]
+
+    kept = []
+    for item in items:
+        item.failure_refs = commands(item.failure_refs, "실패")
+        if not item.failure_refs:
+            continue
+        last = max(_ordinal(r) for r in item.failure_refs)
+        item.fixed_refs = [r for r in commands(item.fixed_refs, "성공") if _ordinal(r) > last]
+        item.status = "해결" if item.fixed_refs else "미해결"
+        item.failures = [_command_log(r, material.refs[r], True) for r in item.failure_refs]
+        item.fixed = [_command_log(r, material.refs[r], False) for r in item.fixed_refs]
+        kept.append(item)
+    return kept
+
+
 def check(note: Note, material: Material) -> Note:
     """근거 없는 주장 → 추론, 검증 상태 → 테스트 로그 기준 (PRD 7장 5단계)."""
+    note.troubleshooting = check_troubleshooting(note.troubleshooting, material)
     for _, claim in note.claims():
         cited = list(dict.fromkeys(str(r).strip() for r in claim.evidence_refs))
         valid = [r for r in cited if r in material.refs]
@@ -654,6 +694,12 @@ def render(note: Note, material: Material, note_id: str, project_name: str) -> s
     out += ["- (없음)"] if not note.mistakes else []
     out.append("")
 
+    out += ["### 트러블슈팅", ""]
+    for item in note.troubleshooting:
+        out += issue_lines(item, compact=True)
+    if not note.troubleshooting:
+        out += ["- (없음)", ""]
+
     v = note.verification
     out += ["### 검증", "", f"**{v.status}** — {v.detail}{_refs(v)}", ""]
 
@@ -682,6 +728,34 @@ def render(note: Note, material: Material, note_id: str, project_name: str) -> s
     return redact.mask_text("\n".join(out) + "\n")
 
 
+def _command_block(logs: list[CommandLog]) -> list[str]:
+    text = "\n\n".join(f"$ {log.command}" + (f"\n{log.output}" if log.output else "") for log in logs)
+    return [_fence(text), ""] if text else []
+
+
+def issue_lines(item: Issue, compact: bool) -> list[str]:
+    """트러블슈팅 항목 하나. compact면 노트 본문용(#### 제목 + 목록), 아니면 Troubleshooting 페이지 본문용."""
+    fixed = f" (고친 뒤 성공: `{', '.join(item.fixed_refs)}`)" if item.fixed_refs else ""
+    resolution = (item.resolution.strip() or "(아직 못 풀었음)") + fixed
+    failed = ", ".join(item.failure_refs)
+    if compact:
+        return [f"#### {item.title} — {item.status}{_refs(item)}", "",
+                f"- 증상: {item.symptom}", f"- 원인: {item.cause}", f"- 해결: {resolution}",
+                f"- 실패한 명령: `{failed}`", "", *_command_block(item.failures)]
+    return ["### 증상", "", item.symptom, "", f"### 실패한 명령 `{failed}`", "", *_command_block(item.failures),
+            "### 원인", "", item.cause + _refs(item), "", "### 해결", "", resolution, "", *_command_block(item.fixed)]
+
+
+def render_issue_page(body: dict) -> str:
+    """troubleshooting 행의 body_json으로 Troubleshooting 페이지의 토글 안 Markdown을 만든다."""
+    item = Issue.model_validate(body["issue"])
+    out = [f"> 상태 {item.status} · 노트 「{body['note_title']}」 · 도구 {body.get('tool', 'Claude')}", ""]
+    out += issue_lines(item, compact=False)
+    out += ["### 근거 목록", ""]
+    out += [f"- `{label}` {' '.join(desc.split())}" for label, desc in body["refs"].items()] or ["- (없음)"]
+    return redact.mask_text("\n".join(out) + "\n")
+
+
 def render_stored(row: sqlite3.Row, project_name: str) -> str:
     """notes 행의 body_json으로 Markdown을 다시 만든다. 게시도 render를 거쳐 같은 구성·같은 마스킹을 쓴다."""
     body = json.loads(row["body_json"])
@@ -700,7 +774,7 @@ def notes_dir() -> Path:
 
 
 def _claim_text(claim: Claim) -> str:
-    for attr in ("text", "what", "decision", "explanation", "failure", "detail"):
+    for attr in ("text", "what", "decision", "explanation", "failure", "detail", "title"):
         value = getattr(claim, attr, None)
         if isinstance(value, str):
             return value
@@ -773,8 +847,44 @@ def generate(conn, note_id: str, progress=lambda message: None) -> Path:
         conn.executemany(
             "INSERT INTO note_evidence (note_id, ref_id, ref_type, claim) VALUES (?, ?, ?, ?)",
             [(note_id, material.refs[r].id, material.refs[r].type, f"{name}: {_clip(_claim_text(c), 200)}")
-             for name, c in note.claims() for r in c.evidence_refs])
+             for name, c in note.claims() for r in _claim_refs(c)])
+        save_troubleshooting(conn, note_id, row["project_id"], note, material)
     return path
+
+
+def _claim_refs(claim: Claim) -> list[str]:
+    if isinstance(claim, Issue):
+        return list(dict.fromkeys([*claim.evidence_refs, *claim.failure_refs, *claim.fixed_refs]))
+    return claim.evidence_refs
+
+
+def save_troubleshooting(conn, note_id: str, project_id: str, note: Note, material: Material) -> None:
+    """노트의 트러블슈팅 항목을 (note_id, position)으로 고쳐 쓴다.
+
+    다시 만든 노트에서 빠진 항목은 Notion 페이지가 없으면 지우고, 있으면 removed로 두어 다음 게시가 휴지통으로 보낸다.
+    """
+    existing = {r["position"]: r for r in conn.execute("SELECT * FROM troubleshooting WHERE note_id = ?", (note_id,))}
+    for position, item in enumerate(note.troubleshooting):
+        refs = {r: material.refs[r].desc for r in _claim_refs(item)}
+        body_json = json.dumps({"issue": item.model_dump(), "note_title": note.title, "tool": material.tool,
+                                "refs": refs}, ensure_ascii=False)
+        digest = hashlib.sha256(body_json.encode("utf-8")).hexdigest()
+        if position in existing:
+            conn.execute("UPDATE troubleshooting SET status = ?, body_json = ?, content_hash = ?, removed = 0,"
+                         " updated_at = ? WHERE id = ?",
+                         (item.status, body_json, digest, db.now(), existing[position]["id"]))
+        else:
+            conn.execute("INSERT INTO troubleshooting (id, note_id, project_id, position, status, body_json,"
+                         " content_hash, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                         (db.new_id(), note_id, project_id, position, item.status, body_json, digest,
+                          db.now(), db.now()))
+    for position, r in existing.items():
+        if position < len(note.troubleshooting):
+            continue
+        if r["notion_page_id"]:
+            conn.execute("UPDATE troubleshooting SET removed = 1, updated_at = ? WHERE id = ?", (db.now(), r["id"]))
+        else:
+            conn.execute("DELETE FROM troubleshooting WHERE id = ?", (r["id"],))
 
 
 def run(session: str | None = None, commit: str | None = None, since: str | None = None,

@@ -1,6 +1,16 @@
-# VibeLog PRD v1.4 (1인 개발판)
+# VibeLog PRD v1.5 (1인 개발판)
 
-Nov 9, 2026 · @지욱
+Nov 16, 2026 · @지욱
+
+## v1.4 대비 변경 요약 (v1.5)
+
+P1 Troubleshooting DB를 정의합니다. 근거는 실패한 명령입니다. 실패 명령(Claude `PostToolUseFailure`, Codex 종료 코드≠0, 출력에 실패 요약이 있는 테스트)을 근거 ID와 함께 자료에 넣고, `vibelog note`의 같은 `claude -p` 호출이 기록할 가치가 있는 것만 골라 증상·원인·해결로 정리합니다. 해결 여부는 AI가 아니라 VibeLog가 근거로 정합니다.
+
+| 항목 | v1.4 | v1.5 | 이유 |
+| --- | --- | --- | --- |
+| 노트 내용 | 시도와 실패 | + 트러블슈팅(실패 명령 → 증상, 원인, 해결) | 같은 오류를 다시 만났을 때 찾아보기 위해 |
+| 로컬 DB | 7개 테이블 | + troubleshooting | 항목별 Notion 게시 상태 |
+| Notion | Projects, Dev Notes | + Troubleshooting (Dev Note·Project 관계) | 오류별로 모아 보기 |
 
 ## v1.3 대비 변경 요약 (v1.4)
 
@@ -94,7 +104,7 @@ MVP는 "Claude Code 세션 하나가 근거 있는 Notion 노트 하나가 되�
 | P0 | Notion에 Draft로 게시, Notion에서 승인 | 중복 없는 upsert, 재시도 큐 |
 | P0 | 수집 일시정지, 제외 경로, 비밀정보 마스킹 | 보안은 나중으로 미루지 않음 |
 | P1 | Codex CLI 수집 (Git diff 중심) | Claude 파이프라인이 안정된 뒤 |
-| P1 | Troubleshooting DB, 오류 원인 추적 |  |
+| P1 | Troubleshooting DB, 오류 원인 추적 | 실패한 명령이 근거 (7장, 9장) |
 | P2 | Tree-sitter 구조 해설, 로컬 웹 UI | 필요성이 확인될 때만 |
 
 **하지 않는 것:** 복습·퀴즈·개념 DB, 데스크톱 앱 패키징, 인스톨러, 아키텍처 그래프, 의미 검색, 클라우드 동기화, 팀 기능, 다른 OS 지원, 지난 세션 transcript 일괄 가져오기.
@@ -218,7 +228,14 @@ git write-tree    # → 트리 해시를 이벤트에 기록
 5. **검사:** Pydantic으로 스키마를 검증합니다. `evidence_refs`가 없거나 존재하지 않는 ID를 가리키는 주장은 "추론"으로 바꿉니다. 테스트 로그가 없으면 검증 항목을 "미실행"으로 강제합니다. 실패하면 1회 재시도합니다.
 6. **저장과 게시:** DB에 저장하고 Notion에 Draft로 올립니다.
 
-**출력 JSON 필드:** `title`, `goal`, `summary`, `timeline[]`(작업 흐름: 시간순 단계), `changes[]`(파일, 무엇을, 왜), `architecture`, `key_code[]`, `decisions[]`(결정, 이유, 버린 대안), `mistakes[]`(시도와 실패), `verification`(실행/미실행/실패), `next_steps[]`(남은 일), `prompt_review`(프롬프트 점수), 각 주장마다 `evidence_refs[]`.
+**출력 JSON 필드:** `title`, `goal`, `summary`, `timeline[]`(작업 흐름: 시간순 단계), `changes[]`(파일, 무엇을, 왜), `architecture`, `key_code[]`, `decisions[]`(결정, 이유, 버린 대안), `mistakes[]`(시도와 실패), `troubleshooting[]`(트러블슈팅), `verification`(실행/미실행/실패), `next_steps[]`(남은 일), `prompt_review`(프롬프트 점수), 각 주장마다 `evidence_refs[]`.
+
+**트러블슈팅 (P1):** 자료의 실패한 명령(`명령 · 실패`) 가운데 원인을 찾아 고친, 또는 아직 못 고친 문제를 항목으로 씁니다. 파일이 없어 `ls`가 실패한 것처럼 작업에 영향이 없던 실패는 넣지 않습니다. 명령이 아닌 실패(되돌린 설계, 버린 접근)는 계속 `mistakes`에 씁니다.
+
+- 항목 필드: `title`(오류 한 줄 요약), `symptom`(증상), `cause`(원인), `resolution`(해결, 못 풀었으면 빈 문자열), `failure_refs[]`(그 실패 명령의 `E` ID), `fixed_refs[]`(고친 뒤 성공한 명령의 `E` ID), `evidence_refs[]`(원인·해결 설명의 근거).
+- 검사: `failure_refs`에 자료의 실패 명령이 하나도 없으면 항목을 버립니다(근거가 실패 명령이 아닌 항목은 트러블슈팅이 아님). `evidence_refs` 규칙은 다른 주장과 같아 근거 없는 원인 설명은 "추론"입니다.
+- 상태: `fixed_refs`에 마지막 실패보다 뒤에 성공한 명령이 있을 때만 "해결", 아니면 "미해결"입니다. AI가 해결했다고 써도 성공 명령 근거가 없으면 "미해결"입니다(검증 규칙과 같음).
+- 항목에는 실패 명령과 오류 출력 앞부분(마스킹 후, 제외 경로를 다룬 명령이면 생략)을 VibeLog가 그대로 붙입니다.
 
 **프롬프트 점수:** 범위 안 내 질문 전체를 노트당 점수 1개로 채점합니다. 고정 루브릭 5항목, 항목당 0~20점: 목표 명확성, 맥락·제약 제공, 범위 적절성, 완료 기준, 재지시 적음(같은 요청을 고쳐 다시 말한 횟수가 적을수록 높음). 총점은 모델이 아니라 VibeLog가 항목 점수(0~20으로 자름)를 더해 계산하고, 빠진 항목은 0점입니다. 피드백은 잘한 점, 개선할 점(문제와 고친 방법), 다시 쓴 예시 프롬프트 1개입니다. 항목 평가와 피드백에도 근거 ID(해당 질문의 `E` ID)를 붙이고, 없으면 "추론"입니다. 질문이 없는 범위는 채점하지 않습니다.
 
@@ -241,6 +258,7 @@ SQLite 파일 하나(`%LOCALAPPDATA%\VibeLog\vibelog.db`)가 원본이고 Notion
 | file\_changes | id, turn\_id, path, change\_type, patch, attribution(observed/correlated/uncertain/user) |  |
 | notes | id, project\_id, scope\_json, body\_json, status(pending/draft/published), notion\_page\_id, content\_hash, created\_at | notion\_page\_id UNIQUE |
 | note\_evidence | note\_id, ref\_id, ref\_type(event/file\_change), claim |  |
+| troubleshooting | id, note\_id, project\_id, position, status(해결/미해결), body\_json, content\_hash, notion\_page\_id, removed | (note\_id, position) UNIQUE, notion\_page\_id UNIQUE. P1 |
 
 **프로젝트 식별 (폴더를 옮겨도 같은 프로젝트로):** `repo_fingerprint`는 `git rev-list --max-parents=0 HEAD`로 얻은 첫 커밋 해시입니다(여러 개면 정렬 후 첫 번째). 커밋이 없거나 Git이 아니면 NULL입니다.
 
@@ -266,12 +284,14 @@ Notion은 검토 화면입니다. 노트는 Draft로 올라가고, 내가 Notion
 | Projects | Name(title), Language(multi\_select), Last Note(date) |
 | Dev Notes | Title(title), Project(relation), Tool(select: Claude/Codex), Status(select: Draft/Published/Archived), Verification(select: 실행/미실행/실패), Created(date), VibeLog ID(rich\_text) |
 
-Troubleshooting DB는 P1입니다. MVP에서는 노트 본문의 "시도와 실패" 섹션으로 대신합니다.
+| Troubleshooting (P1) | Title(title), Project(relation), Dev Note(relation), Status(select: 해결/미해결), Created(date), VibeLog ID(rich\_text) |
+
+**Troubleshooting 동기화 (P1):** 노트를 게시한 뒤 그 노트의 항목을 올립니다(Dev Note 관계에 노트 페이지가 필요). 생성·고아 조회·재시도는 노트와 같습니다. 페이지 본문도 "내 메모" + 토글 구성이고 토글 안만 교체합니다. 항목은 노트에서 파생된 값이라 Status도 갱신 때 덮어씁니다. 노트를 다시 만들어 항목이 줄면 남은 항목의 페이지는 다음 게시 때 휴지통으로 보냅니다. `notion-setup`을 v1.5 전에 했다면 다음 게시 때 허브 아래에 Troubleshooting DB를 만듭니다.
 
 **노트 본문 구성** (위에서 아래로)
 
 1. 내 메모 (빈 영역, 내가 쓰는 곳)
-2. 토글 "AI 노트 · VibeLog 자동 생성": 요약 → 내가 한 질문 → 작업 흐름 → 변경 파일 → 구조와 데이터 흐름 → 핵심 코드 → 결정과 이유 → 시도와 실패 → 검증 → 남은 일 → 근거 목록
+2. 토글 "AI 노트 · VibeLog 자동 생성": 요약 → 내가 한 질문 → 작업 흐름 → 변경 파일 → 구조와 데이터 흐름 → 핵심 코드 → 결정과 이유 → 시도와 실패 → 트러블슈팅 → 검증 → 남은 일 → 근거 목록
 
 **동기화 규칙**
 
@@ -317,6 +337,7 @@ P1 Codex                                    [- - - -]  (MVP 이후)
 | M4 Notion | `notion.py`, 2개 DB 자동 생성, upsert, `sync` | 노트 게시→승인까지 한 바퀴, 중복 페이지 0 |
 | M5 안정화 | 마스킹 강화, 재부팅 복구, 버그 수정, 데이터 정리(보존 기간, `forget`, `export`) | 12장 전체 통과, 1주일 동안 손 안 대고 수집 유지 |
 | P1 Codex 수집 | `providers/codex.py`, turn\_id 매핑 | Codex 세션이 같은 노트 흐름으로 나옴 (근거 수준 Correlated) |
+| P1 Troubleshooting | 노트 스키마 `troubleshooting[]`, troubleshooting 테이블, Notion Troubleshooting DB | 실사용 세션의 실패 명령이 Troubleshooting 페이지로 게시되고, 증상·원인·해결이 근거와 함께 남음 |
 
 한 단계가 계획보다 1주 넘게 밀리면 일정을 미루지 않고 그 단계의 범위를 줄입니다. 예를 들어 M4가 밀리면 DB 자동 생성을 빼고 Notion에서 수동으로 만듭니다.
 
@@ -348,6 +369,13 @@ P1 Codex                                    [- - - -]  (MVP 이후)
 - [x] 종료된 세션을 `--resume`으로 이어하면 새 세션이 아니라 기존 세션이 다시 열리고, 턴 번호가 이어진다.
 - [x] 프로젝트 폴더를 옮긴 뒤 `vibelog add`하면 기존 프로젝트에 연결되고, 이전 노트의 Notion 페이지가 중복 생성되지 않는다.
 - [x] 프로젝트 밖 파일 수정은 스냅샷 diff가 아니라 `tool_input` 근거로만 저장되고, 제외 경로면 저장되지 않는다.
+- [x] (P1) 실패한 명령을 근거로 한 트러블슈팅 항목이 노트와 troubleshooting 테이블에 저장되고, 실패 명령과 오류 출력이 함께 남는다.
+- [x] (P1) 실패한 명령을 가리키지 않는 트러블슈팅 항목은 저장되지 않는다.
+- [x] (P1) 마지막 실패 뒤에 성공한 명령 근거가 없으면 AI가 해결했다고 써도 상태는 "미해결"이고, 근거 없는 원인 설명은 "추론"으로 표시된다.
+- [x] (P1) 제외 경로를 다룬 실패 명령의 출력은 항목에 들어가지 않는다.
+- [x] (P1) 항목이 Troubleshooting DB에 Dev Note·Project 관계로 게시되고, 두 번 게시해도 페이지는 항목당 1개다.
+- [x] (P1) DB 2개로 설정된 기존 허브에서 게시하면 Troubleshooting DB가 만들어진다.
+- [x] (P1) 노트를 다시 만들어 항목이 줄면 남은 항목의 페이지는 휴지통으로 가고, `forget`은 항목 페이지도 휴지통으로 보낸다.
 
 ## 13. 저장소 구조
 

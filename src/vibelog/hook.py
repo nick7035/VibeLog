@@ -51,16 +51,16 @@ EXCLUDED_NAMES = (".env*", "*.pem", "*.key", "*.pfx", "id_rsa*", "*.sqlite", "se
 
 SECRET_PATTERNS = [
     re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?(?:-----END [A-Z ]*PRIVATE KEY-----|\Z)", re.S),
-    re.compile(r"\bsk-ant-[A-Za-z0-9_\-]{20,}"),                              # Anthropic
-    re.compile(r"\bsk-(?:proj-|svcacct-|admin-)?[A-Za-z0-9_\-]{20,}"),         # OpenAI
-    re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b"),                              # AWS access key id
-    re.compile(r"\bAIza[0-9A-Za-z_\-]{35}\b"),                                 # GCP API key
-    re.compile(r"\bya29\.[0-9A-Za-z_\-]{20,}"),                                # GCP OAuth token
-    re.compile(r"\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{36,}\b"),               # GitHub
-    re.compile(r"\bgithub_pat_[A-Za-z0-9_]{22,}\b"),
-    re.compile(r"\b(?:secret|ntn)_[A-Za-z0-9]{40,}\b"),                        # Notion
-    re.compile(r"\beyJ[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]*"),  # JWT
-    re.compile(r"(?i)(?<=\bbearer )[A-Za-z0-9\-._~+/]{16,}=*"),                # Authorization: Bearer ...
+    re.compile(r"\bsk-ant-[A-Za-z0-9_\-]{20,}", re.A),                                 # Anthropic
+    re.compile(r"\bsk-(?:proj-|svcacct-|admin-)?[A-Za-z0-9_\-]{20,}", re.A),           # OpenAI
+    re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b", re.A),                                # AWS access key id
+    re.compile(r"\bAIza[0-9A-Za-z_\-]{35}\b", re.A),                                   # GCP API key
+    re.compile(r"\bya29\.[0-9A-Za-z_\-]{20,}", re.A),                                  # GCP OAuth token
+    re.compile(r"\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{36,}\b", re.A),                 # GitHub
+    re.compile(r"\bgithub_pat_[A-Za-z0-9_]{22,}\b", re.A),
+    re.compile(r"\b(?:secret|ntn)_[A-Za-z0-9]{40,}\b", re.A),                          # Notion
+    re.compile(r"\beyJ[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]*", re.A),  # JWT
+    re.compile(r"(?i)(?<=\bbearer )[A-Za-z0-9\-._~+/]{16,}=*", re.A),                  # Authorization: Bearer ...
     re.compile(r"(?<=://)[^\s:/@'\"]+:[^\s/@'\"]+(?=@)"),                      # scheme://user:pass@host
 ]
 # 값이 비밀인 이름. token은 코드에 흔해서(token = get_token()) 환경 변수처럼 대문자로 쓴 것만 본다

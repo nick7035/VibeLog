@@ -53,6 +53,34 @@ class Mistake(Claim):
     resolution: str = Field(default="", description="어떻게 풀었나 (안 풀렸으면 빈 문자열)")
 
 
+class CommandLog(_Model):
+    """트러블슈팅 항목에 VibeLog가 붙이는 명령 기록 (마스킹 후). 모델 출력이 아니라 자료에서 채운다."""
+    ref: str
+    command: str
+    output: str = ""
+
+
+ISSUE_STATUS = ("해결", "미해결")
+
+
+class Issue(Claim):
+    """트러블슈팅 항목 (PRD 7장 "트러블슈팅"). 근거는 실패한 명령이다.
+
+    status·failures·fixed는 note.check가 자료로 채운다: 실패 명령이 없는 항목은 버리고,
+    마지막 실패보다 뒤에 성공한 명령이 fixed_refs에 있을 때만 "해결".
+    """
+    title: str = Field(description="오류 한 줄 요약 (나중에 같은 오류를 찾아볼 수 있게 오류 이름·메시지를 넣는다)")
+    symptom: str = Field(description="증상: 어떤 명령이 어떤 오류로 실패했나")
+    cause: str = Field(description="원인")
+    resolution: str = Field(default="", description="어떻게 고쳤나 (못 고쳤으면 빈 문자열)")
+    failure_refs: list[str] = Field(description="이 문제를 보여주는 실패한 명령의 근거 ID (자료의 `명령 · … 실패` 항목)")
+    fixed_refs: list[str] = Field(default_factory=list,
+                                  description="고친 뒤 성공한 명령의 근거 ID (자료의 `명령 · … 성공` 항목, 없으면 빈 목록)")
+    status: SkipJsonSchema[Literal["해결", "미해결"]] = "미해결"
+    failures: SkipJsonSchema[list[CommandLog]] = Field(default_factory=list)
+    fixed: SkipJsonSchema[list[CommandLog]] = Field(default_factory=list)
+
+
 class Verification(Claim):
     status: Literal["실행", "미실행", "실패"] = Field(description="실행=테스트가 돌았고 통과, 실패=돌았고 실패, 미실행=테스트 기록 없음")
     detail: str
@@ -92,6 +120,7 @@ class Note(_Model):
     key_code: list[KeyCode]
     decisions: list[Decision] = Field(description="결정과 이유")
     mistakes: list[Mistake] = Field(description="시도와 실패")
+    troubleshooting: list[Issue] = Field(default_factory=list, description="트러블슈팅: 실패한 명령으로 드러난 문제")
     verification: Verification
     next_steps: list[Statement] = Field(description="남은 일")
     prompt_review: PromptReview | None = Field(default=None, description="내 질문(프롬프트) 채점과 피드백")
@@ -104,7 +133,7 @@ class Note(_Model):
             for i, c in enumerate(getattr(self, field)):
                 yield f"{field}[{i}]", c
         yield "architecture", self.architecture
-        for field in ("key_code", "decisions", "mistakes"):
+        for field in ("key_code", "decisions", "mistakes", "troubleshooting"):
             for i, c in enumerate(getattr(self, field)):
                 yield f"{field}[{i}]", c
         yield "verification", self.verification

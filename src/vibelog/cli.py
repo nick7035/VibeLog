@@ -267,14 +267,16 @@ def _trash_notes(conn: sqlite3.Connection, notes: list[sqlite3.Row]) -> None:
     """
     from vibelog import notion
 
-    pages = [n for n in notes if n["notion_page_id"]]
-    online = bool(pages) and notion.configured()
-    if pages and not online:
-        typer.echo(f"[!!] Notion 설정이 없어 페이지 {len(pages)}개는 Notion에 그대로 남습니다.")
+    pages = {n["id"]: [*notion.entry_pages(conn, n["id"]), *([n["notion_page_id"]] if n["notion_page_id"] else [])]
+             for n in notes}  # Troubleshooting 항목 페이지를 먼저, 노트 페이지를 마지막에
+    total = sum(len(p) for p in pages.values())
+    online = bool(total) and notion.configured()
+    if total and not online:
+        typer.echo(f"[!!] Notion 설정이 없어 페이지 {total}개는 Notion에 그대로 남습니다.")
     api = notion.client() if online else None
     for note in notes:
-        if online and note["notion_page_id"]:
-            notion.trash_page(api, note["notion_page_id"])
+        for page_id in pages[note["id"]] if online else []:
+            notion.trash_page(api, page_id)
         with conn:
             db.delete_note(conn, note["id"])
 

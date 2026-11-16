@@ -25,6 +25,7 @@ Claude Code·Codex CLI 작업을 Hook으로 수집해, **실제 코드 변경을
 | M4 | Notion 게시·동기화 | 완료 (2026-11-06) |
 | M5 | 안정화: 마스킹 강화, 중단·재부팅 복구, 보존 기간, `forget`·`export`·`move` | 완료 (2026-11-09) |
 | P1 | Codex CLI 수집 (turn_id, transcript 종료 코드, apply_patch는 Observed·셸 변경은 Correlated) | 완료 (2026-11-09) |
+| P1 | Troubleshooting: 실패한 명령 → 증상·원인·해결, Notion Troubleshooting DB | 완료 (2026-11-16) |
 
 ## 동작 방식
 
@@ -52,7 +53,7 @@ vibelog install-hooks         # Claude Code·Codex Hook + 워커(작업 스케�
 vibelog add C:\path\to\repo   # 수집할 프로젝트 등록 (미등록 폴더는 수집 안 함)
 vibelog doctor                # Hook·워커·스풀·오류·Notion 연결 상태
 
-vibelog notion-setup <허브 URL> # 토큰 저장(자격 증명 관리자), 허브 아래 Projects·Dev Notes 생성
+vibelog notion-setup <허브 URL> # 토큰 저장(자격 증명 관리자), 허브 아래 Projects·Dev Notes·Troubleshooting 생성
 vibelog note                  # 오늘 끝난 세션마다 노트 1개 생성 → Notion Draft
 vibelog note --session <id>   # 특정 세션
 vibelog note --commit <sha>   # 커밋에 들어간 변경

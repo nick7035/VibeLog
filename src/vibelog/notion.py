@@ -6,6 +6,9 @@
 - 갱신: 토글 안만 지우고 다시 쓴다. "내 메모"는 건드리지 않고, Status는 보내지 않는다.
   토글을 다시 쓰다 끊겨도 synced_hash가 그대로라 다음 실행이 처음부터 다시 쓴다.
 - 가져오기(pull): Dev Notes의 Status를 notes.status에 반영한다. Archived는 로컬 상태에 대응값이 없어 그대로 둔다.
+- Troubleshooting(P1): 노트를 올린 뒤 그 노트의 항목을 Dev Note·Project 관계로 올린다. 생성·고아 조회·토글 교체는 노트와 같고,
+  항목은 노트에서 파생된 값이라 Status(해결/미해결)도 갱신 때 보낸다. removed 항목은 페이지를 휴지통으로 보내고 행을 지운다.
+  v1.5 전에 notion-setup을 했다면(설정에 DB가 없으면) 처음 올릴 때 허브 아래에 Troubleshooting DB를 만든다.
 
 재시도: 429·529는 Retry-After만큼 기다린다. 5xx·네트워크 오류는 읽기와 같은 요청을 반복해도 되는 쓰기만 지수 백오프로 재시도한다.
 페이지 생성과 블록 추가는 실패 응답을 받아도 저장됐을 수 있어 그 자리에서 다시 보내지 않고, 다음 실행의 조회·재작성에 맡긴다.
@@ -31,6 +34,7 @@ import keyring
 from vibelog import db
 from vibelog import hook as redact
 from vibelog import note as note_mod
+from vibelog.schema import ISSUE_STATUS
 
 API = "https://api.notion.com/v1/"
 VERSION = "2026-03-11"
@@ -220,30 +224,61 @@ def _notes_schema(projects_source: str) -> dict:
     }
 
 
+def _troubleshooting_schema(projects_source: str, notes_source: str) -> dict:
+    return {
+        "Title": {"type": "title", "title": {}},
+        "Project": {"type": "relation", "relation": {"data_source_id": projects_source, "single_property": {}}},
+        "Dev Note": {"type": "relation", "relation": {"data_source_id": notes_source, "single_property": {}}},
+        "Status": {"type": "select", "select": _options(*ISSUE_STATUS)},
+        "Created": {"type": "date", "date": {}},
+        "VibeLog ID": {"type": "rich_text", "rich_text": {}},
+    }
+
+
 def _data_source(api: Client, database_id: str) -> str:
     return api.request("GET", f"/databases/{database_id}")["data_sources"][0]["id"]
 
 
+def _database(api: Client, hub_id: str, existing: dict[str, str], title: str, properties) -> str:
+    """허브 아래 title DB의 data source ID. 같은 이름의 DB가 이미 있으면 그대로 쓴다."""
+    if title in existing:
+        return _data_source(api, existing[title])
+    created = api.request("POST", "/databases", {
+        "parent": {"type": "page_id", "page_id": hub_id}, "title": _title(title),
+        "initial_data_source": {"properties": properties()}})
+    return _data_source(api, created["id"])
+
+
+def _hub_databases(api: Client, hub_id: str) -> dict[str, str]:
+    return {b["child_database"]["title"]: b["id"] for b in api.children(hub_id) if b["type"] == "child_database"}
+
+
 def setup(hub: str, token: str) -> dict:
-    """허브 아래 두 DB를 준비하고 설정을 저장한다. 같은 이름의 DB가 이미 있으면 그대로 쓴다."""
+    """허브 아래 세 DB를 준비하고 설정을 저장한다. 같은 이름의 DB가 이미 있으면 그대로 쓴다."""
     hub_id = parse_page_id(hub)
     api = Client(token)
     api.request("GET", f"/pages/{hub_id}")
-    existing = {b["child_database"]["title"]: b["id"] for b in api.children(hub_id) if b["type"] == "child_database"}
-
-    def database(title: str, properties) -> str:
-        if title in existing:
-            return _data_source(api, existing[title])
-        created = api.request("POST", "/databases", {
-            "parent": {"type": "page_id", "page_id": hub_id}, "title": _title(title),
-            "initial_data_source": {"properties": properties()}})
-        return _data_source(api, created["id"])
-
-    projects = database("Projects", _projects_schema)
-    notes = database("Dev Notes", lambda: _notes_schema(projects))
-    config = {"hub_page_id": hub_id, "projects_data_source_id": projects, "notes_data_source_id": notes}
+    existing = _hub_databases(api, hub_id)
+    projects = _database(api, hub_id, existing, "Projects", _projects_schema)
+    notes = _database(api, hub_id, existing, "Dev Notes", lambda: _notes_schema(projects))
+    troubleshooting = _database(api, hub_id, existing, "Troubleshooting",
+                                lambda: _troubleshooting_schema(projects, notes))
+    config = {"hub_page_id": hub_id, "projects_data_source_id": projects, "notes_data_source_id": notes,
+              "troubleshooting_data_source_id": troubleshooting}
     save_config(config)
     return config
+
+
+def ensure_troubleshooting(api: Client, config: dict) -> str:
+    """v1.5 전에 설정한 허브에는 Troubleshooting DB가 없다. 없으면 만들고 설정에 더한다."""
+    if config.get("troubleshooting_data_source_id"):
+        return config["troubleshooting_data_source_id"]
+    hub_id = config["hub_page_id"]
+    config["troubleshooting_data_source_id"] = _database(
+        api, hub_id, _hub_databases(api, hub_id), "Troubleshooting",
+        lambda: _troubleshooting_schema(config["projects_data_source_id"], config["notes_data_source_id"]))
+    save_config(config)
+    return config["troubleshooting_data_source_id"]
 
 
 # ---------- Markdown → 블록 ----------
@@ -383,12 +418,16 @@ def _toggle_block() -> dict:
     return {"type": "toggle", "toggle": {"rich_text": [_text(note_mod.AI_TITLE)]}}
 
 
-def _new_page(api: Client, config: dict, properties: dict) -> dict:
+def _create_page(api: Client, source: str, properties: dict) -> dict:
+    """"내 메모" 제목 + 빈 문단 + 빈 AI 토글로 페이지를 만든다."""
     memo = [{"type": "heading_2", "heading_2": {"rich_text": [_text("내 메모")]}},
             {"type": "paragraph", "paragraph": {"rich_text": []}}, _toggle_block()]
     return api.request("POST", "/pages", {
-        "parent": {"type": "data_source_id", "data_source_id": config["notes_data_source_id"]},
-        "properties": {**properties, "Status": {"select": {"name": "Draft"}}}, "children": memo})
+        "parent": {"type": "data_source_id", "data_source_id": source}, "properties": properties, "children": memo})
+
+
+def _new_page(api: Client, config: dict, properties: dict) -> dict:
+    return _create_page(api, config["notes_data_source_id"], {**properties, "Status": {"select": {"name": "Draft"}}})
 
 
 def _find_toggle(api: Client, page_id: str) -> str | None:
@@ -469,7 +508,11 @@ def push(conn: sqlite3.Connection, api: Client, config: dict, report: SyncReport
     for row in _pending(conn):
         title = _stored_title(row)
         try:
-            (report.published if publish(conn, api, config, row) else report.trashed).append(title)
+            if publish(conn, api, config, row):
+                report.published.append(title)
+            else:
+                report.trashed.append(title)
+                _skip_entries(conn, row["id"])  # 노트 페이지가 휴지통이면 그 항목도 올리지 않는다
         except NotionError as e:
             with conn:
                 conn.execute("UPDATE notes SET sync_error = ?, sync_attempts = sync_attempts + 1 WHERE id = ?",
@@ -477,6 +520,102 @@ def push(conn: sqlite3.Connection, api: Client, config: dict, report: SyncReport
             report.failed.append((title, str(e)))
             if e.fatal:
                 return
+    push_entries(conn, api, config, report)
+
+
+# ---------- Troubleshooting (P1) ----------
+
+def _skip_entries(conn: sqlite3.Connection, note_id: str) -> None:
+    with conn:
+        conn.execute("UPDATE troubleshooting SET synced_hash = content_hash, sync_error = NULL, sync_attempts = 0"
+                     " WHERE note_id = ? AND removed = 0", (note_id,))
+
+
+def _pending_entries(conn: sqlite3.Connection) -> list[sqlite3.Row]:
+    """노트 페이지가 있는 항목 중 올릴 것(내용이 바뀜)과 휴지통으로 보낼 것(removed)."""
+    return conn.execute(
+        "SELECT t.*, n.notion_page_id AS note_page FROM troubleshooting t JOIN notes n ON n.id = t.note_id"
+        " WHERE n.notion_page_id IS NOT NULL AND (t.removed = 1 OR t.synced_hash IS NULL OR t.synced_hash != t.content_hash)"
+        " ORDER BY n.created_at, t.position").fetchall()
+
+
+def _entry_title(row: sqlite3.Row) -> str:
+    return "트러블슈팅: " + json.loads(row["body_json"])["issue"]["title"]
+
+
+def _remember_entry_page(conn: sqlite3.Connection, entry_id: str, page_id: str) -> None:
+    with conn:
+        conn.execute("UPDATE troubleshooting SET notion_page_id = ? WHERE id = ?", (page_id, entry_id))
+
+
+def _mark_entry_synced(conn: sqlite3.Connection, row: sqlite3.Row) -> None:
+    with conn:
+        conn.execute("UPDATE troubleshooting SET synced_hash = ?, sync_error = NULL, sync_attempts = 0 WHERE id = ?",
+                     (row["content_hash"], row["id"]))
+
+
+def _entry_properties(row: sqlite3.Row, project_page: str) -> dict:
+    body = json.loads(row["body_json"])
+    return {
+        "Title": {"title": _title(redact.mask_text(body["issue"]["title"]))},
+        "Project": {"relation": [{"id": project_page}]},
+        "Dev Note": {"relation": [{"id": row["note_page"]}]},
+        "Status": {"select": {"name": row["status"]}},
+        "Created": {"date": {"start": _local_day(row["created_at"])}},
+        "VibeLog ID": {"rich_text": [_text(row["id"])]},
+    }
+
+
+def publish_entry(conn: sqlite3.Connection, api: Client, config: dict, row: sqlite3.Row) -> bool:
+    """항목 하나를 올린다 (노트 publish와 같은 순서). Notion 휴지통에 있어 건너뛰면 False."""
+    source = ensure_troubleshooting(api, config)
+    project = conn.execute("SELECT * FROM projects WHERE id = ?", (row["project_id"],)).fetchone()
+    properties = _entry_properties(row, _project_page(conn, api, config, project))
+
+    page_id = row["notion_page_id"]
+    if page_id and api.request("GET", f"/pages/{page_id}")["in_trash"]:
+        _mark_entry_synced(conn, row)
+        return False
+    if not page_id:
+        orphan = next(api.query(source, {"property": "VibeLog ID", "rich_text": {"equals": row["id"]}}), None)
+        page_id = (orphan or _create_page(api, source, properties))["id"]
+        _remember_entry_page(conn, row["id"], page_id)
+        if not orphan:
+            properties = None
+    if properties:
+        api.request("PATCH", f"/pages/{page_id}", {"properties": properties}, repeatable=True)
+
+    _replace_toggle(api, page_id, to_blocks(note_mod.render_issue_page(json.loads(row["body_json"]))))
+    _mark_entry_synced(conn, row)
+    return True
+
+
+def push_entries(conn: sqlite3.Connection, api: Client, config: dict, report: SyncReport) -> None:
+    for row in _pending_entries(conn):
+        title = _entry_title(row)
+        try:
+            if row["removed"]:
+                if row["notion_page_id"]:
+                    trash_page(api, row["notion_page_id"])
+                with conn:
+                    conn.execute("DELETE FROM troubleshooting WHERE id = ?", (row["id"],))
+            elif publish_entry(conn, api, config, row):
+                report.published.append(title)
+            else:
+                report.trashed.append(title)
+        except NotionError as e:
+            with conn:
+                conn.execute("UPDATE troubleshooting SET sync_error = ?, sync_attempts = sync_attempts + 1 WHERE id = ?",
+                             (str(e), row["id"]))
+            report.failed.append((title, str(e)))
+            if e.fatal:
+                return
+
+
+def entry_pages(conn: sqlite3.Connection, note_id: str) -> list[str]:
+    """노트의 Troubleshooting 페이지 ID (forget이 노트를 지우기 전에 휴지통으로 보낸다)."""
+    return [r[0] for r in conn.execute(
+        "SELECT notion_page_id FROM troubleshooting WHERE note_id = ? AND notion_page_id IS NOT NULL", (note_id,))]
 
 
 def pull(conn: sqlite3.Connection, api: Client, config: dict, report: SyncReport) -> None:

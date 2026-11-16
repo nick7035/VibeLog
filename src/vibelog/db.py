@@ -22,7 +22,8 @@ from ulid import ULID
 
 MIGRATIONS = Path(__file__).resolve().parents[2] / "migrations"
 _MIGRATION_NAME = re.compile(r"^(\d{3})_.+\.sql$")
-EXPORT_TABLES = ("projects", "sessions", "turns", "events", "file_changes", "notes", "note_evidence")
+EXPORT_TABLES = ("projects", "sessions", "turns", "events", "file_changes", "notes", "note_evidence",
+                 "troubleshooting")
 
 
 def home() -> Path:
@@ -126,7 +127,7 @@ def session_notes(conn: sqlite3.Connection, session_id: str) -> list[sqlite3.Row
 
 
 def delete_note(conn: sqlite3.Connection, note_id: str) -> None:
-    """노트 행(note_evidence는 CASCADE)과 로컬 Markdown, 프롬프트 자료 폴더를 지운다."""
+    """노트 행(note_evidence·troubleshooting은 CASCADE)과 로컬 Markdown, 프롬프트 자료 폴더를 지운다."""
     conn.execute("DELETE FROM notes WHERE id = ?", (note_id,))
     (home() / "notes" / f"{note_id}.md").unlink(missing_ok=True)
     shutil.rmtree(home() / "tmp" / f"note-{note_id}", ignore_errors=True)

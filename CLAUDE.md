@@ -5,7 +5,8 @@ Claude Code·Codex CLI 작업을 Hook으로 수집해, 실제 코드 변경을 �
 
 ## 현재 단계
 
-- 진행 중: 없음. 다음 단계는 PRD 11장에 정해져 있지 않다 (후보: PRD 3장 P1 Troubleshooting DB). 시작 전에 나와 정한다.
+- 진행 중: 없음. 다음 후보: 노트 품질 개선(실사용 리뷰 피드백 기반). 시작 전에 나와 정한다.
+- 완료: P1 Troubleshooting DB (2026-11-16, PRD v1.5. 실사용 세션 eac3e06d의 실패 명령 3개가 Troubleshooting 페이지 2개(해결)로 게시됨, 같은 원인 실패는 한 항목으로 묶임)
 - 완료: Codex apply\_patch 근거 (2026-11-09, PRD v1.4: apply\_patch 변경은 Observed, 셸 명령 변경은 Correlated)
 - 완료: P1 Codex 수집 (2026-11-09, 실사용 Codex 세션 01a1becb가 "도구 Codex · 근거 수준 Correlated" 노트로 게시됨, 종료 코드는 transcript에서 읽음)
 - 완료: M5 안정화 (2026-11-09, 12장 자동 테스트 전체 통과, 오프라인 수집·재부팅 복구 수동 확인. 1주일 무개입 기준은 3일 관찰 후 사용자 판단으로 완료)
