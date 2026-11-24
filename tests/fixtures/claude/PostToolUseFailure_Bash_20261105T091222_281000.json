@@ -1,8 +1,8 @@
 {
   "session_id": "9625fe24-e842-479a-9e2a-7cf290767dea",
-  "transcript_path": "C:\\Users\\sdedu\\.claude\\projects\\C--dev-workspace-workspace-game-No-Whistle\\9625fe24-e842-479a-9e2a-7cf290767dea.jsonl",
-  "cwd": "C:\\dev\\workspace\\workspace_game\\No-Whistle\\Assets\\Art\\Audio\\CC0\\Crowd",
-  "scratchpad_dir": "C:\\Users\\sdedu\\AppData\\Local\\Temp\\claude\\75ee3c009ec9dc71\\9625fe24-e842-479a-9e2a-7cf290767dea\\scratchpad",
+  "transcript_path": "C:\\Users\\user\\.claude\\projects\\C--dev-workspace-workspace-game-sample-game\\9625fe24-e842-479a-9e2a-7cf290767dea.jsonl",
+  "cwd": "C:\\dev\\workspace\\workspace_game\\sample-game\\Assets\\Art\\Audio\\CC0\\Crowd",
+  "scratchpad_dir": "C:\\Users\\user\\AppData\\Local\\Temp\\claude\\75ee3c009ec9dc71\\9625fe24-e842-479a-9e2a-7cf290767dea\\scratchpad",
   "prompt_id": "4f0b31c3-6687-41c3-bc55-b41d736a6b56",
   "permission_mode": "auto",
   "effort": {
@@ -11,7 +11,7 @@
   "hook_event_name": "PostToolUseFailure",
   "tool_name": "Bash",
   "tool_input": {
-    "command": "cd /c/dev/workspace/workspace_game/No-Whistle && cat .gitignore | head -40; ls -a Assets/Art/Audio/CC0/Crowd; git check-ignore -v Assets/Art/Audio/CC0/Crowd/crowd_cheer2.wav",
+    "command": "cd /c/dev/workspace/workspace_game/sample-game && cat .gitignore | head -40; ls -a Assets/Art/Audio/CC0/Crowd; git check-ignore -v Assets/Art/Audio/CC0/Crowd/crowd_cheer2.wav",
     "description": "Check gitignore and crowd folder metas"
   },
   "tool_use_id": "toolu_0166dQTtLRTxcaje637nXZVE",

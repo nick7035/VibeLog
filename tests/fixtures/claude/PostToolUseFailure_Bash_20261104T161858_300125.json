@@ -1,8 +1,8 @@
 {
   "session_id": "41e4ec18-30d2-47a2-aab7-38f890aba1ec",
-  "transcript_path": "C:\\Users\\sdedu\\.claude\\projects\\C--dev-workspace-VibeLog\\41e4ec18-30d2-47a2-aab7-38f890aba1ec.jsonl",
+  "transcript_path": "C:\\Users\\user\\.claude\\projects\\C--dev-workspace-VibeLog\\41e4ec18-30d2-47a2-aab7-38f890aba1ec.jsonl",
   "cwd": "C:\\dev\\workspace\\VibeLog",
-  "scratchpad_dir": "C:\\Users\\sdedu\\AppData\\Local\\Temp\\claude\\d513ab6c3eb0b1e4\\41e4ec18-30d2-47a2-aab7-38f890aba1ec\\scratchpad",
+  "scratchpad_dir": "C:\\Users\\user\\AppData\\Local\\Temp\\claude\\d513ab6c3eb0b1e4\\41e4ec18-30d2-47a2-aab7-38f890aba1ec\\scratchpad",
   "prompt_id": "746650e9-07cc-434d-a514-e3b298e2b649",
   "permission_mode": "auto",
   "effort": {
@@ -15,7 +15,7 @@
     "description": "List and print Codex hook samples"
   },
   "tool_use_id": "toolu_01Du4EHFP2vsovmLJHJP6bzz",
-  "error": "Exit code 1\ntotal 0\ndrwxr-xr-x 1 sdedu 197121 0 Nov  4 16:15 .\ndrwxr-xr-x 1 sdedu 197121 0 Nov  4 16:15 ..\n=== *.json\ncat: '*.json': No such file or directory",
+  "error": "Exit code 1\ntotal 0\ndrwxr-xr-x 1 user 197121 0 Nov  4 16:15 .\ndrwxr-xr-x 1 user 197121 0 Nov  4 16:15 ..\n=== *.json\ncat: '*.json': No such file or directory",
   "is_interrupt": false,
   "duration_ms": 232
 }

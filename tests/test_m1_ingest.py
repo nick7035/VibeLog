@@ -166,7 +166,7 @@ def test_task_notification_continues_previous_turn(home, tmp_path):
     assert orphans == 0  # 알림 뒤의 도구 실행·Stop도 같은 턴에 붙는다
 
 
-# M1 실사용(2026-11-05)에서 발견: fixture는 실제 세션 9625fe24(No-Whistle)에서 DB에 쌓인 이벤트를 옮긴 것.
+# M1 실사용(2026-11-05)에서 발견: fixture는 실제 세션 9625fe24(sample-game)에서 DB에 쌓인 이벤트를 옮긴 것.
 # 작업 중에 보낸 메시지의 UserPromptSubmit은 직전 prompt_id로 오고, 그 뒤 도구 실행·Stop은
 # UserPromptSubmit 없이 새 prompt_id로 온다 (transcript의 promptId로 확인).
 

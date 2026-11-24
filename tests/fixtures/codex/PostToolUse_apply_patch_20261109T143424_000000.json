@@ -1,7 +1,7 @@
 {
   "session_id": "01a1becb-9373-7782-a4d3-96809c4ec349",
   "turn_id": "01a1becc-7d8d-7441-9463-c1ca2b553eb4",
-  "transcript_path": "C:\\Users\\sdedu\\.codex\\sessions\\2026\\11\\09\\rollout-2026-11-09T14-32-55-01a1becb-9373-7782-a4d3-96809c4ec349.jsonl",
+  "transcript_path": "C:\\Users\\user\\.codex\\sessions\\2026\\11\\09\\rollout-2026-11-09T14-32-55-01a1becb-9373-7782-a4d3-96809c4ec349.jsonl",
   "cwd": "C:\\dev\\workspace\\VibeLog",
   "hook_event_name": "PostToolUse",
   "model": "gpt-6.1-sol",

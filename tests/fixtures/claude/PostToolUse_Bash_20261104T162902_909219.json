@@ -1,8 +1,8 @@
 {
   "session_id": "41e4ec18-30d2-47a2-aab7-38f890aba1ec",
-  "transcript_path": "C:\\Users\\sdedu\\.claude\\projects\\C--dev-workspace-VibeLog\\41e4ec18-30d2-47a2-aab7-38f890aba1ec.jsonl",
+  "transcript_path": "C:\\Users\\user\\.claude\\projects\\C--dev-workspace-VibeLog\\41e4ec18-30d2-47a2-aab7-38f890aba1ec.jsonl",
   "cwd": "C:\\dev\\workspace\\VibeLog\\tests\\fixtures\\codex",
-  "scratchpad_dir": "C:\\Users\\sdedu\\AppData\\Local\\Temp\\claude\\d513ab6c3eb0b1e4\\41e4ec18-30d2-47a2-aab7-38f890aba1ec\\scratchpad",
+  "scratchpad_dir": "C:\\Users\\user\\AppData\\Local\\Temp\\claude\\d513ab6c3eb0b1e4\\41e4ec18-30d2-47a2-aab7-38f890aba1ec\\scratchpad",
   "prompt_id": "9a1ebf1e-7aa6-4337-b64f-100ce7f7fa07",
   "permission_mode": "auto",
   "effort": {
@@ -11,7 +11,7 @@
   "hook_event_name": "PostToolUse",
   "tool_name": "Bash",
   "tool_input": {
-    "command": "PYTHONIOENCODING=utf-8 python - <<'EOF'\nimport json,glob\nd=json.load(open(glob.glob(\"UserPromptSubmit_*162757*\")[0],encoding=\"utf-8\")); print(\"prompt:\",d[\"prompt\"])\nd=json.load(open(glob.glob(\"Stop_*162838*\")[0],encoding=\"utf-8\")); print(\"stop:\",d[\"last_assistant_message\"])\nd=json.load(open(glob.glob(\"PostToolUse_Bash_*162802*\")[0],encoding=\"utf-8\")); print(\"resp0 type:\",type(d[\"tool_response\"]).__name__, repr(d[\"tool_response\"])[:300]); print(sorted(d))\nd=json.load(open(glob.glob(\"PostToolUse_Bash_*162814*\")[0],encoding=\"utf-8\")); print(\"edit cmd:\",d[\"tool_input\"][\"command\"])\nEOF\nf=/c/Users/sdedu/.codex/sessions/2026/11/04/rollout-2026-11-04T16-26-58-01a1a574-3435-70d2-a4ce-024fc2c9fd1e.jsonl\nPYTHONIOENCODING=utf-8 python - \"$f\" <<'EOF'\nimport json,sys\nfor l in open(sys.argv[1],encoding=\"utf-8\"):\n    d=json.loads(l); p=d.get(\"payload\") or {}\n    s=json.dumps(p,ensure_ascii=False)\n    if \"exit\" in s.lower() and (\"sys.exit(1)\" in s or \"exec-1ed13087\" in s):\n        print(d.get(\"type\"), p.get(\"type\"), s[:900]); print()\n    if \"hook\" in s.lower() and \"SessionEnd\" in s: print(\"HOOK\", s[:300])\nEOF\ntail -c 600 \"$f\"; echo; tail -3 /c/dev/workspace/VibeLog/README.md",
+    "command": "PYTHONIOENCODING=utf-8 python - <<'EOF'\nimport json,glob\nd=json.load(open(glob.glob(\"UserPromptSubmit_*162757*\")[0],encoding=\"utf-8\")); print(\"prompt:\",d[\"prompt\"])\nd=json.load(open(glob.glob(\"Stop_*162838*\")[0],encoding=\"utf-8\")); print(\"stop:\",d[\"last_assistant_message\"])\nd=json.load(open(glob.glob(\"PostToolUse_Bash_*162802*\")[0],encoding=\"utf-8\")); print(\"resp0 type:\",type(d[\"tool_response\"]).__name__, repr(d[\"tool_response\"])[:300]); print(sorted(d))\nd=json.load(open(glob.glob(\"PostToolUse_Bash_*162814*\")[0],encoding=\"utf-8\")); print(\"edit cmd:\",d[\"tool_input\"][\"command\"])\nEOF\nf=/c/Users/user/.codex/sessions/2026/11/04/rollout-2026-11-04T16-26-58-01a1a574-3435-70d2-a4ce-024fc2c9fd1e.jsonl\nPYTHONIOENCODING=utf-8 python - \"$f\" <<'EOF'\nimport json,sys\nfor l in open(sys.argv[1],encoding=\"utf-8\"):\n    d=json.loads(l); p=d.get(\"payload\") or {}\n    s=json.dumps(p,ensure_ascii=False)\n    if \"exit\" in s.lower() and (\"sys.exit(1)\" in s or \"exec-1ed13087\" in s):\n        print(d.get(\"type\"), p.get(\"type\"), s[:900]); print()\n    if \"hook\" in s.lower() and \"SessionEnd\" in s: print(\"HOOK\", s[:300])\nEOF\ntail -c 600 \"$f\"; echo; tail -3 /c/dev/workspace/VibeLog/README.md",
     "description": "Verify UTF-8 text, exit code location, SessionEnd trace"
   },
   "tool_response": {

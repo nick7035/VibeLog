@@ -1,8 +1,8 @@
 {
   "session_id": "9625fe24-e842-479a-9e2a-7cf290767dea",
-  "transcript_path": "C:\\Users\\sdedu\\.claude\\projects\\C--dev-workspace-workspace-game-No-Whistle\\9625fe24-e842-479a-9e2a-7cf290767dea.jsonl",
-  "cwd": "C:\\dev\\workspace\\workspace_game\\No-Whistle",
-  "scratchpad_dir": "C:\\Users\\sdedu\\AppData\\Local\\Temp\\claude\\75ee3c009ec9dc71\\9625fe24-e842-479a-9e2a-7cf290767dea\\scratchpad",
+  "transcript_path": "C:\\Users\\user\\.claude\\projects\\C--dev-workspace-workspace-game-sample-game\\9625fe24-e842-479a-9e2a-7cf290767dea.jsonl",
+  "cwd": "C:\\dev\\workspace\\workspace_game\\sample-game",
+  "scratchpad_dir": "C:\\Users\\user\\AppData\\Local\\Temp\\claude\\75ee3c009ec9dc71\\9625fe24-e842-479a-9e2a-7cf290767dea\\scratchpad",
   "prompt_id": "463341d8-cf8a-4cfa-86b7-d17fcba9faab",
   "permission_mode": "auto",
   "hook_event_name": "UserPromptSubmit",

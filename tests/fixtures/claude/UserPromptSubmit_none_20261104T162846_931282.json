@@ -1,8 +1,8 @@
 {
   "session_id": "41e4ec18-30d2-47a2-aab7-38f890aba1ec",
-  "transcript_path": "C:\\Users\\sdedu\\.claude\\projects\\C--dev-workspace-VibeLog\\41e4ec18-30d2-47a2-aab7-38f890aba1ec.jsonl",
+  "transcript_path": "C:\\Users\\user\\.claude\\projects\\C--dev-workspace-VibeLog\\41e4ec18-30d2-47a2-aab7-38f890aba1ec.jsonl",
   "cwd": "C:\\dev\\workspace\\VibeLog",
-  "scratchpad_dir": "C:\\Users\\sdedu\\AppData\\Local\\Temp\\claude\\d513ab6c3eb0b1e4\\41e4ec18-30d2-47a2-aab7-38f890aba1ec\\scratchpad",
+  "scratchpad_dir": "C:\\Users\\user\\AppData\\Local\\Temp\\claude\\d513ab6c3eb0b1e4\\41e4ec18-30d2-47a2-aab7-38f890aba1ec\\scratchpad",
   "prompt_id": "9a1ebf1e-7aa6-4337-b64f-100ce7f7fa07",
   "permission_mode": "auto",
   "hook_event_name": "UserPromptSubmit",

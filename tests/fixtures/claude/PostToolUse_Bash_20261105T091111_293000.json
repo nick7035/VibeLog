@@ -1,8 +1,8 @@
 {
   "session_id": "9625fe24-e842-479a-9e2a-7cf290767dea",
-  "transcript_path": "C:\\Users\\sdedu\\.claude\\projects\\C--dev-workspace-workspace-game-No-Whistle\\9625fe24-e842-479a-9e2a-7cf290767dea.jsonl",
-  "cwd": "C:\\dev\\workspace\\workspace_game\\No-Whistle\\Assets\\Art\\Audio",
-  "scratchpad_dir": "C:\\Users\\sdedu\\AppData\\Local\\Temp\\claude\\75ee3c009ec9dc71\\9625fe24-e842-479a-9e2a-7cf290767dea\\scratchpad",
+  "transcript_path": "C:\\Users\\user\\.claude\\projects\\C--dev-workspace-workspace-game-sample-game\\9625fe24-e842-479a-9e2a-7cf290767dea.jsonl",
+  "cwd": "C:\\dev\\workspace\\workspace_game\\sample-game\\Assets\\Art\\Audio",
+  "scratchpad_dir": "C:\\Users\\user\\AppData\\Local\\Temp\\claude\\75ee3c009ec9dc71\\9625fe24-e842-479a-9e2a-7cf290767dea\\scratchpad",
   "prompt_id": "e35e4b77-cf16-4c7e-99bc-7acba1456a70",
   "permission_mode": "auto",
   "effort": {
@@ -11,7 +11,7 @@
   "hook_event_name": "PostToolUse",
   "tool_name": "Bash",
   "tool_input": {
-    "command": "cd /c/dev/workspace/workspace_game/No-Whistle/Assets/Art/Audio && find CC0 -maxdepth 2 -not -name \"*.meta\" | head -40; echo ---; find CC0 -name \"*.txt\" -not -name \"*.meta\" -exec sh -c 'echo \"== $1\"; cat \"$1\"' _ {} \\; ; echo ---; find CC0 -type f \\( -iname \"*.ogg\" -o -iname \"*.wav\" -o -iname \"*.mp3\" -o -iname \"*.flac\" \\) | sed 's#.*/##' | sed -E 's/_?[0-9]+\\.[a-z0-9]+$//' | sort | uniq -c",
+    "command": "cd /c/dev/workspace/workspace_game/sample-game/Assets/Art/Audio && find CC0 -maxdepth 2 -not -name \"*.meta\" | head -40; echo ---; find CC0 -name \"*.txt\" -not -name \"*.meta\" -exec sh -c 'echo \"== $1\"; cat \"$1\"' _ {} \\; ; echo ---; find CC0 -type f \\( -iname \"*.ogg\" -o -iname \"*.wav\" -o -iname \"*.mp3\" -o -iname \"*.flac\" \\) | sed 's#.*/##' | sed -E 's/_?[0-9]+\\.[a-z0-9]+$//' | sort | uniq -c",
     "description": "List CC0 audio files and read link txt"
   },
   "tool_response": {

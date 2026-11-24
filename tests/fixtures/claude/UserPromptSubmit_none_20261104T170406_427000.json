@@ -1,10 +1,10 @@
 {
   "session_id": "2fe0d3c5-166b-43eb-88d6-bd9bb6d6de3b",
-  "transcript_path": "C:\\Users\\sdedu\\.claude\\projects\\C--dev-workspace-VibeLog\\2fe0d3c5-166b-43eb-88d6-bd9bb6d6de3b.jsonl",
+  "transcript_path": "C:\\Users\\user\\.claude\\projects\\C--dev-workspace-VibeLog\\2fe0d3c5-166b-43eb-88d6-bd9bb6d6de3b.jsonl",
   "cwd": "C:\\dev\\workspace\\VibeLog",
-  "scratchpad_dir": "C:\\Users\\sdedu\\AppData\\Local\\Temp\\claude\\d513ab6c3eb0b1e4\\2fe0d3c5-166b-43eb-88d6-bd9bb6d6de3b\\scratchpad",
+  "scratchpad_dir": "C:\\Users\\user\\AppData\\Local\\Temp\\claude\\d513ab6c3eb0b1e4\\2fe0d3c5-166b-43eb-88d6-bd9bb6d6de3b\\scratchpad",
   "prompt_id": "4fadc130-f489-40e5-bd0d-a3a56e677f31",
   "permission_mode": "auto",
   "hook_event_name": "UserPromptSubmit",
-  "prompt": "<task-notification>\n<task-id>bxyj5k3qq</task-id>\n<tool-use-id>toolu_014RAUfporJbtRgpBvWKtjBZ</tool-use-id>\n<output-file>C:\\Users\\sdedu\\AppData\\Local\\Temp\\claude\\d513ab6c3eb0b1e4\\9f1577d8-7333-44d4-b2e5-f4a9f2b6055f\\tasks\\bxyj5k3qq.output</output-file>\n<status>completed</status>\n<summary>Background command \"Wait for worker run, then rerun doctor\" completed (exit code 0)</summary>\n</task-notification>"
+  "prompt": "<task-notification>\n<task-id>bxyj5k3qq</task-id>\n<tool-use-id>toolu_014RAUfporJbtRgpBvWKtjBZ</tool-use-id>\n<output-file>C:\\Users\\user\\AppData\\Local\\Temp\\claude\\d513ab6c3eb0b1e4\\9f1577d8-7333-44d4-b2e5-f4a9f2b6055f\\tasks\\bxyj5k3qq.output</output-file>\n<status>completed</status>\n<summary>Background command \"Wait for worker run, then rerun doctor\" completed (exit code 0)</summary>\n</task-notification>"
 }

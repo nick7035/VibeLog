@@ -1,8 +1,8 @@
 {
   "session_id": "9625fe24-e842-479a-9e2a-7cf290767dea",
-  "transcript_path": "C:\\Users\\sdedu\\.claude\\projects\\C--dev-workspace-workspace-game-No-Whistle\\9625fe24-e842-479a-9e2a-7cf290767dea.jsonl",
-  "cwd": "C:\\dev\\workspace\\workspace_game\\No-Whistle",
-  "scratchpad_dir": "C:\\Users\\sdedu\\AppData\\Local\\Temp\\claude\\75ee3c009ec9dc71\\9625fe24-e842-479a-9e2a-7cf290767dea\\scratchpad",
+  "transcript_path": "C:\\Users\\user\\.claude\\projects\\C--dev-workspace-workspace-game-sample-game\\9625fe24-e842-479a-9e2a-7cf290767dea.jsonl",
+  "cwd": "C:\\dev\\workspace\\workspace_game\\sample-game",
+  "scratchpad_dir": "C:\\Users\\user\\AppData\\Local\\Temp\\claude\\75ee3c009ec9dc71\\9625fe24-e842-479a-9e2a-7cf290767dea\\scratchpad",
   "prompt_id": "a86e3138-2296-494d-9734-9e999b03e248",
   "permission_mode": "auto",
   "effort": {
@@ -15,7 +15,7 @@
     "description": "Fetch remote and show incoming commits"
   },
   "tool_response": {
-    "stdout": "From https://github.com/nick7035/No-Whistle\n   e963201..9427e02  main       -> origin/main\n9427e02 사운드 개선 (진행 중): 효과음 풀 재생, 새 소리 칸, 관중 루프, 음량 설정\n---\n Assets/Scripts/Core/GameSettings.cs              |  20 +-\n Assets/Scripts/Editor/GrayboxSceneBuilder.cs     |  12 +-\n Assets/Scripts/Editor/SoundSetup.cs              | 104 +++++++\n Assets/Scripts/Gameplay/Effects/EffectsConfig.cs |  92 +++++-\n Assets/Scripts/Gameplay/Effects/GameFx.cs        | 356 ++++++++++++++++++++---\n docs/PROGRESS.md                                 |  12 +\n 6 files changed, 530 insertions(+), 66 deletions(-)",
+    "stdout": "From https://github.com/nick7035/sample-game\n   e963201..9427e02  main       -> origin/main\n9427e02 사운드 개선 (진행 중): 효과음 풀 재생, 새 소리 칸, 관중 루프, 음량 설정\n---\n Assets/Scripts/Core/GameSettings.cs              |  20 +-\n Assets/Scripts/Editor/GrayboxSceneBuilder.cs     |  12 +-\n Assets/Scripts/Editor/SoundSetup.cs              | 104 +++++++\n Assets/Scripts/Gameplay/Effects/EffectsConfig.cs |  92 +++++-\n Assets/Scripts/Gameplay/Effects/GameFx.cs        | 356 ++++++++++++++++++++---\n docs/PROGRESS.md                                 |  12 +\n 6 files changed, 530 insertions(+), 66 deletions(-)",
     "stderr": "",
     "interrupted": false,
     "isImage": false,

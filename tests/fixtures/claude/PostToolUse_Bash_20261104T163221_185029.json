@@ -1,8 +1,8 @@
 {
   "session_id": "41e4ec18-30d2-47a2-aab7-38f890aba1ec",
-  "transcript_path": "C:\\Users\\sdedu\\.claude\\projects\\C--dev-workspace-VibeLog\\41e4ec18-30d2-47a2-aab7-38f890aba1ec.jsonl",
+  "transcript_path": "C:\\Users\\user\\.claude\\projects\\C--dev-workspace-VibeLog\\41e4ec18-30d2-47a2-aab7-38f890aba1ec.jsonl",
   "cwd": "C:\\dev\\workspace\\VibeLog",
-  "scratchpad_dir": "C:\\Users\\sdedu\\AppData\\Local\\Temp\\claude\\d513ab6c3eb0b1e4\\41e4ec18-30d2-47a2-aab7-38f890aba1ec\\scratchpad",
+  "scratchpad_dir": "C:\\Users\\user\\AppData\\Local\\Temp\\claude\\d513ab6c3eb0b1e4\\41e4ec18-30d2-47a2-aab7-38f890aba1ec\\scratchpad",
   "prompt_id": "d029b37e-8b6f-4ade-89ce-b57835918df0",
   "permission_mode": "auto",
   "effort": {
@@ -11,7 +11,7 @@
   "hook_event_name": "PostToolUse",
   "tool_name": "Bash",
   "tool_input": {
-    "command": "C:/Users/sdedu/AppData/Local/Programs/Python/Python313/python.exe -c \"import keyring,httpx;print('keyring',keyring.__version__ if hasattr(keyring,'__version__') else 'ok','httpx',httpx.__version__)\" 2>&1; uv --version 2>&1",
+    "command": "C:/Users/user/AppData/Local/Programs/Python/Python313/python.exe -c \"import keyring,httpx;print('keyring',keyring.__version__ if hasattr(keyring,'__version__') else 'ok','httpx',httpx.__version__)\" 2>&1; uv --version 2>&1",
     "description": "Check keyring/httpx availability and uv"
   },
   "tool_response": {

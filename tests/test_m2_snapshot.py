@@ -391,7 +391,7 @@ def test_slow_warm_snapshot_disables_project_snapshots(home, tmp_path):
 
 
 def test_slow_or_timed_out_cold_snapshot_does_not_disable(home, tmp_path):
-    """캐시를 처음 만드는 실행은 모든 파일을 해시하므로 느린 게 정상이다 (No-Whistle: cold 2.3초, warm 0.1초)."""
+    """캐시를 처음 만드는 실행은 모든 파일을 해시하므로 느린 게 정상이다 (sample-game: cold 2.3초, warm 0.1초)."""
     proj = make_repo(tmp_path / "proj", n_files=3)
     cli("add", str(proj))
 

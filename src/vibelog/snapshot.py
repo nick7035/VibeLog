@@ -10,7 +10,7 @@ GIT_INDEX_FILE을 VibeLog tmp 아래 파일로 둔다. git이 쓰는 것은 그 
 `tmp/idx-cache-<project_id>`로 남겨 두고, 다음 스냅샷은 그 사본에서 `add -A`만 한다 (~80ms).
 캐시가 없거나 실패한 뒤에만 `read-tree HEAD`로 새로 만든다 (cold 실행, 결과에 "cold": true).
 
-cold 실행은 리포 크기에 비례해 느리다 (No-Whistle 파일 1,688개: cold 2.3초, warm 0.1초. 2026-11-05 측정).
+cold 실행은 리포 크기에 비례해 느리다 (sample-game 파일 1,688개: cold 2.3초, warm 0.1초. 2026-11-05 측정).
 그래서 cold 결과는 "큰 리포" 판정(SLOW_MS)에 쓰지 않고, 캐시는 워커가 시간 제한을 넉넉히 두고 미리 만든다(ingest.warm_caches).
 """
 

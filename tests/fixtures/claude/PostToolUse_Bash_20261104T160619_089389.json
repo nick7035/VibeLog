@@ -1,8 +1,8 @@
 {
   "session_id": "afa7e60d-12d5-4761-9080-7d46a92fa2f3",
-  "transcript_path": "C:\\Users\\sdedu\\.claude\\projects\\C--dev-workspace-VibeLog\\afa7e60d-12d5-4761-9080-7d46a92fa2f3.jsonl",
+  "transcript_path": "C:\\Users\\user\\.claude\\projects\\C--dev-workspace-VibeLog\\afa7e60d-12d5-4761-9080-7d46a92fa2f3.jsonl",
   "cwd": "C:\\dev\\workspace\\VibeLog\\tests\\fixtures\\claude",
-  "scratchpad_dir": "C:\\Users\\sdedu\\AppData\\Local\\Temp\\claude\\d513ab6c3eb0b1e4\\afa7e60d-12d5-4761-9080-7d46a92fa2f3\\scratchpad",
+  "scratchpad_dir": "C:\\Users\\user\\AppData\\Local\\Temp\\claude\\d513ab6c3eb0b1e4\\afa7e60d-12d5-4761-9080-7d46a92fa2f3\\scratchpad",
   "prompt_id": "c48fcd78-9465-4044-a943-e77529935464",
   "permission_mode": "auto",
   "effort": {
@@ -11,7 +11,7 @@
   "hook_event_name": "PostToolUse",
   "tool_name": "Bash",
   "tool_input": {
-    "command": "cd /c/dev/workspace/VibeLog/tests/fixtures/claude && ls | sed 's/_2026.*//' | sort | uniq -c; ls -A | grep -v json$ ; cat _errors.log 2>/dev/null | head -20\n\"C:/Users/sdedu/AppData/Local/Programs/Python/Python313/python.exe\" - <<'EOF'\nimport json,glob,collections\ndef shape(v,d=0):\n    if isinstance(v,dict): return {k:shape(x,d+1) for k,x in v.items()} if d<3 else \"dict\"\n    if isinstance(v,list): return [shape(v[0],d+1)] if v else []\n    if isinstance(v,str): return f\"str({len(v)})\"\n    return type(v).__name__\nseen={}\nfor f in sorted(glob.glob(\"*.json\")):\n    d=json.load(open(f,encoding=\"utf-8\"))\n    key=(d.get(\"hook_event_name\"),d.get(\"tool_name\"))\n    seen.setdefault(key,[]).append((f,shape(d)))\nfor k,v in seen.items():\n    print(\"=====\",k,len(v))\n    shapes={json.dumps(s,ensure_ascii=False,sort_keys=True) for _,s in v}\n    for s in shapes: print(s)\nEOF",
+    "command": "cd /c/dev/workspace/VibeLog/tests/fixtures/claude && ls | sed 's/_2026.*//' | sort | uniq -c; ls -A | grep -v json$ ; cat _errors.log 2>/dev/null | head -20\n\"C:/Users/user/AppData/Local/Programs/Python/Python313/python.exe\" - <<'EOF'\nimport json,glob,collections\ndef shape(v,d=0):\n    if isinstance(v,dict): return {k:shape(x,d+1) for k,x in v.items()} if d<3 else \"dict\"\n    if isinstance(v,list): return [shape(v[0],d+1)] if v else []\n    if isinstance(v,str): return f\"str({len(v)})\"\n    return type(v).__name__\nseen={}\nfor f in sorted(glob.glob(\"*.json\")):\n    d=json.load(open(f,encoding=\"utf-8\"))\n    key=(d.get(\"hook_event_name\"),d.get(\"tool_name\"))\n    seen.setdefault(key,[]).append((f,shape(d)))\nfor k,v in seen.items():\n    print(\"=====\",k,len(v))\n    shapes={json.dumps(s,ensure_ascii=False,sort_keys=True) for _,s in v}\n    for s in shapes: print(s)\nEOF",
     "description": "Summarize fixture field shapes by event"
   },
   "tool_response": {

@@ -1,8 +1,8 @@
 {
   "session_id": "9625fe24-e842-479a-9e2a-7cf290767dea",
-  "transcript_path": "C:\\Users\\sdedu\\.claude\\projects\\C--dev-workspace-workspace-game-No-Whistle\\9625fe24-e842-479a-9e2a-7cf290767dea.jsonl",
-  "cwd": "C:\\dev\\workspace\\workspace_game\\No-Whistle\\Assets\\Scripts",
-  "scratchpad_dir": "C:\\Users\\sdedu\\AppData\\Local\\Temp\\claude\\75ee3c009ec9dc71\\9625fe24-e842-479a-9e2a-7cf290767dea\\scratchpad",
+  "transcript_path": "C:\\Users\\user\\.claude\\projects\\C--dev-workspace-workspace-game-sample-game\\9625fe24-e842-479a-9e2a-7cf290767dea.jsonl",
+  "cwd": "C:\\dev\\workspace\\workspace_game\\sample-game\\Assets\\Scripts",
+  "scratchpad_dir": "C:\\Users\\user\\AppData\\Local\\Temp\\claude\\75ee3c009ec9dc71\\9625fe24-e842-479a-9e2a-7cf290767dea\\scratchpad",
   "prompt_id": "27e45219-c43d-46ab-ae4a-d4164c707501",
   "permission_mode": "auto",
   "effort": {
@@ -23,7 +23,7 @@
     "bashEditDiff": {
       "files": [
         {
-          "filePath": "C:\\dev\\workspace\\workspace_game\\No-Whistle\\Assets\\Scripts\\Editor\\SoundSetup.cs",
+          "filePath": "C:\\dev\\workspace\\workspace_game\\sample-game\\Assets\\Scripts\\Editor\\SoundSetup.cs",
           "hunks": [
             {
               "oldStart": 57,
@@ -75,7 +75,7 @@
       ],
       "moreFiles": 0,
       "changedFiles": [
-        "C:\\dev\\workspace\\workspace_game\\No-Whistle\\Assets\\Scripts\\Editor\\SoundSetup.cs"
+        "C:\\dev\\workspace\\workspace_game\\sample-game\\Assets\\Scripts\\Editor\\SoundSetup.cs"
       ]
     }
   },
