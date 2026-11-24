@@ -43,7 +43,7 @@ SQLite → vibelog note (claude -p) → Notion Draft → 내가 Published로 승
 | Python 3.12 이상 | 실행 환경 | 필수 |
 | [`uv`](https://docs.astral.sh/uv/) | 설치·의존성 관리 | 필수 |
 | Git | 코드 변경 근거(턴별 diff) | 필수에 가까움. Git이 아닌 폴더도 등록되지만 코드 근거가 제한된다 |
-| Claude Code (`claude` 명령) | 수집 대상이자 노트 생성기(`claude -p`) | 필수 |
+| Claude Code (`claude` 명령) | 수집 대상이자 노트 생성기(`claude -p`) | 필수. 데스크톱 앱(로컬 세션)에서 한 작업도 수집되지만, 노트 생성은 터미널의 `claude` 명령이 필요하다. `where.exe claude`로 경로가 안 나오면 Claude Code CLI를 설치하고 한 번 로그인한다 |
 | Codex CLI | 수집 대상 | 선택 (`~/.codex` 폴더가 있으면 자동으로 함께 등록) |
 | Notion 계정 + integration | 노트 게시·승인 | 선택 (없으면 로컬 Markdown만 생성) |
 
