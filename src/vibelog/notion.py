@@ -373,6 +373,7 @@ class SyncReport:
     published: list[str] = field(default_factory=list)   # 게시·갱신한 노트 제목
     trashed: list[str] = field(default_factory=list)     # Notion 휴지통에 있어 건너뛴 노트
     pulled: list[str] = field(default_factory=list)      # 상태가 바뀐 노트 ("제목: Published")
+    renamed: list[str] = field(default_factory=list)     # Notion에서 고친 제목 ("옛 제목 → 새 제목")
     failed: list[tuple[str, str]] = field(default_factory=list)
 
 
@@ -381,14 +382,19 @@ def _local_day(ts: str) -> str:
 
 
 def _stored_title(row: sqlite3.Row) -> str:
-    return json.loads(row["body_json"])["note"]["title"]
+    return note_mod.note_title(row)
+
+
+def _sent_title(row: sqlite3.Row) -> str:
+    """Title 속성에 보내는 값. Notion에서 고친 제목이 있으면 그것을 보낸다 (재생성해도 덮어쓰지 않는다)."""
+    return redact.mask_text(_stored_title(row))
 
 
 def _note_properties(row: sqlite3.Row, project_page: str) -> dict:
     """Status는 여기 넣지 않는다: 만들 때만 따로 붙이고, 갱신에서는 절대 보내지 않는다."""
     body = json.loads(row["body_json"])
     return {
-        "Title": {"title": _title(redact.mask_text(body["note"]["title"]))},
+        "Title": {"title": _title(_sent_title(row))},
         "Project": {"relation": [{"id": project_page}]},
         "Tool": {"select": {"name": body.get("tool", TOOL)}},
         "Verification": {"select": {"name": body["note"]["verification"]["status"]}},
@@ -626,7 +632,8 @@ def entry_pages(conn: sqlite3.Connection, note_id: str) -> list[str]:
 
 
 def pull(conn: sqlite3.Connection, api: Client, config: dict, report: SyncReport) -> None:
-    """Dev Notes의 Status를 가져온다. Archived와 휴지통은 notes.archived로 표시하고 status는 그대로 둔다 (PRD 9장 보관)."""
+    """Dev Notes의 Status와 Title을 가져온다. Archived와 휴지통은 notes.archived로 표시하고 status는 그대로 둔다 (PRD 9장 보관).
+    Title이 VibeLog가 보낸 값과 다르면 내가 고친 것이므로 notes.title에 저장한다 (PRD 9장 제목)."""
     listed = set()
     for page in api.query(config["notes_data_source_id"]):
         props = page["properties"]
@@ -634,7 +641,15 @@ def pull(conn: sqlite3.Connection, api: Client, config: dict, report: SyncReport
         name = (props["Status"]["select"] or {}).get("name")
         listed.add(note_id)
         row = conn.execute("SELECT * FROM notes WHERE id = ?", (note_id,)).fetchone()
-        if row is None or row["status"] == "pending" or name not in (*STATUS_FROM_NOTION, "Archived"):
+        if row is None or row["status"] == "pending" or not row["body_json"]:
+            continue
+        title = _plain(props["Title"]["title"]).strip()
+        if title and title not in (_sent_title(row), row["title"]):  # 마스킹으로 달라진 것은 고친 게 아니다
+            with conn:
+                conn.execute("UPDATE notes SET title = ?, updated_at = ? WHERE id = ?", (title, db.now(), note_id))
+            report.renamed.append(f"{_stored_title(row)} → {title}")
+            row = conn.execute("SELECT * FROM notes WHERE id = ?", (note_id,)).fetchone()
+        if name not in (*STATUS_FROM_NOTION, "Archived"):
             continue
         status, archived = STATUS_FROM_NOTION.get(name, row["status"]), int(name == "Archived")
         if (status, archived) == (row["status"], row["archived"]):

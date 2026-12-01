@@ -119,6 +119,11 @@ def _ai_change_count(conn, turn_ids: list[str]) -> int:
                         turn_ids).fetchone()[0]
 
 
+def note_title(row) -> str:
+    """노트 제목: Notion에서 고친 제목(notes.title)이 있으면 그것, 없으면 AI 제목."""
+    return row["title"] or json.loads(row["body_json"])["note"]["title"]
+
+
 def _note_for(conn, kind: str, key: str, value: str) -> sqlite3.Row | None:
     return conn.execute(
         "SELECT * FROM notes WHERE json_extract(scope_json, '$.kind') = ? AND json_extract(scope_json, ?) = ?"
@@ -259,7 +264,7 @@ def search_troubleshooting(conn, terms: list[str], project: str | None = None, l
     if not needles:
         return []
     rows = conn.execute(
-        "SELECT t.*, p.name AS project, n.body_json AS note_body FROM troubleshooting t"
+        "SELECT t.*, p.name AS project, n.body_json AS note_body, n.title AS note_title FROM troubleshooting t"
         " JOIN projects p ON p.id = t.project_id JOIN notes n ON n.id = t.note_id"
         " WHERE t.removed = 0 AND (? IS NULL OR p.name = ?) ORDER BY t.created_at DESC, t.position DESC",
         (project, project)).fetchall()
@@ -271,7 +276,7 @@ def search_troubleshooting(conn, terms: list[str], project: str | None = None, l
                                           item["status"], *(f"{log['command']}\n{log['output']}" for log in logs)]))
         if not all(n in haystack for n in needles):
             continue
-        note = json.loads(r["note_body"])["note"]["title"] if r["note_body"] else ""
+        note = (r["note_title"] or json.loads(r["note_body"])["note"]["title"]) if r["note_body"] else ""
         found.append({"date": _local_date(r["created_at"]).strftime("%m-%d"), "project": r["project"],
                       "status": r["status"], "title": item["title"], "cause": item["cause"],
                       "resolution": item["resolution"], "note": note, "notion_page_id": r["notion_page_id"]})
@@ -314,7 +319,7 @@ def week_review(conn, last: bool = False, today: date | None = None) -> dict:
         cursor -= week
 
     drafts = [{"date": _local_date(n["created_at"]).strftime("%m-%d"), "project": n["project"],
-               "title": json.loads(n["body_json"])["note"]["title"], "notion_page_id": n["notion_page_id"]}
+               "title": note_title(n), "notion_page_id": n["notion_page_id"]}
               for n in notes if n["status"] == "draft" and not n["archived"]]
 
     sessions = []
@@ -350,23 +355,30 @@ def week_review(conn, last: bool = False, today: date | None = None) -> dict:
 
 
 def list_sessions(conn, limit: int) -> list[dict]:
-    """최근 세션부터, 턴이 있는 것만 (턴이 없으면 노트를 만들 수 없다). `vibelog sessions`용."""
+    """마지막 활동이 최근인 세션부터, 턴이 있는 것만 (턴이 없으면 노트를 만들 수 없다). `vibelog sessions`용.
+
+    이어서 작업한(resume) 세션은 세션 id가 그대로라 시작 시각으로는 오늘 작업이 묻힌다. 그래서 마지막 이벤트로 정렬한다.
+    이벤트 id는 Hook이 이벤트를 받은 시각의 ULID라, 가장 큰 id가 마지막 활동이다 (received_at은 워커가 읽은 시각).
+    """
+    from ulid import ULID
+
     rows = conn.execute(
         "SELECT s.*, p.name AS project, (SELECT COUNT(*) FROM turns t WHERE t.session_id = s.id) AS turns,"
-        " (SELECT prompt_text FROM turns t WHERE t.session_id = s.id ORDER BY ordinal LIMIT 1) AS first_prompt"
+        " (SELECT prompt_text FROM turns t WHERE t.session_id = s.id ORDER BY ordinal LIMIT 1) AS first_prompt,"
+        " (SELECT MAX(e.id) FROM events e WHERE e.session_id = s.id) AS last_event"
         " FROM sessions s JOIN projects p ON p.id = s.project_id WHERE turns > 0"
-        " ORDER BY s.started_at DESC, s.id DESC LIMIT ?", (limit,)).fetchall()
+        " ORDER BY last_event DESC, s.id DESC LIMIT ?", (limit,)).fetchall()
     out = []
     for r in rows:
         note = _note_for(conn, "session", "session_id", r["id"])
-        started = datetime.fromisoformat(r["started_at"].replace("Z", "+00:00")).astimezone()
+        last = ULID.from_str(r["last_event"]).datetime.astimezone()
         out.append({
             "id": r["external_session_id"][:8], "project": r["project"], "status": r["status"],
             "tool": "Codex" if r["provider"] == "codex" else "Claude",
-            "started": started.strftime("%m-%d %H:%M"), "turns": r["turns"],
+            "started": last.strftime("%m-%d %H:%M"), "turns": r["turns"],
             "changes": _ai_change_count(conn, _session_turns(conn, r["id"])),
             "note": ("archived" if note["archived"] else note["status"]) if note else "-",
-            "title": json.loads(note["body_json"])["note"]["title"] if note and note["body_json"] else None,
+            "title": note_title(note) if note and note["body_json"] else None,
             "question": " ".join((r["first_prompt"] or "").split())[:200],  # 화면 길이는 cli가 자른다
         })
     return out

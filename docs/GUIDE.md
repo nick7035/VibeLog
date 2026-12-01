@@ -251,7 +251,7 @@ vibelog resume C:\path\to\repo
 
 ### `vibelog sessions`
 
-최근 세션을 한 줄씩 보여준다 (턴이 있는 세션만).
+최근에 작업한 세션부터 한 줄씩 보여준다 (턴이 있는 세션만). 이어서 작업한(resume) 세션도 마지막 작업 시각으로 정렬된다.
 
 ```text
 11-16 11:45  32592b2a  VibeLog      Claude* -          다음 단계 진행하자
@@ -260,7 +260,7 @@ vibelog resume C:\path\to\repo
 
 | 칸 | 의미 |
 | --- | --- |
-| 1 | 시작 시각 (로컬 시간) |
+| 1 | 마지막 활동 시각 (로컬 시간) |
 | 2 | 세션 id 앞 8자리. `--session`에 쓴다 |
 | 3 | 프로젝트 |
 | 4 | 도구. 뒤의 `*`는 진행 중인 세션 |
@@ -292,13 +292,15 @@ vibelog resume C:\path\to\repo
 ### `vibelog sync`
 
 1. 스풀에 남은 이벤트를 DB로 옮긴다.
-2. Notion Dev Notes의 Status(Draft/Published)를 로컬 DB에 반영한다.
+2. Notion Dev Notes의 Status(Draft/Published)와 직접 고친 Title을 로컬 DB에 반영한다.
 3. 아직 올라가지 않았거나 내용이 바뀐 노트를 게시한다.
 
 **보관.** Notion에서 Status를 `Archived`로 바꾸거나 페이지를 휴지통으로 보내면 `sync`가 그 노트를 보관으로 표시한다.
 보관한 노트는 `vibelog week`의 정리할 Draft와 미해결 트러블슈팅에서 빠지고, `vibelog sessions`에 `archived`로 나온다.
 Status를 Draft나 Published로 되돌리거나 휴지통에서 복원하면 다음 `sync`가 보관을 푼다. 승인 상태는 바뀌지 않는다.
 휴지통으로 보낸 페이지는 다시 만들지 않는다.
+
+**제목.** 노트 제목은 Notion에서 Title을 직접 고치면 된다. 다음 `vibelog sync`가 고친 제목을 로컬에 저장하고(`제목 반영: 옛 제목 → 새 제목`), 노트를 다시 만들어도 그 제목을 유지한다.
 
 ### `vibelog search <찾을 말...>`
 

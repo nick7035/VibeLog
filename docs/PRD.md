@@ -1,6 +1,16 @@
-# VibeLog PRD v1.8 (1인 개발판)
+# VibeLog PRD v1.9 (1인 개발판)
 
-Nov 16, 2026 · @지욱
+Dec 1, 2026 · @지욱
+
+## v1.8 대비 변경 요약 (v1.9)
+
+Notion에서 노트 제목을 직접 고칠 수 있습니다. v1.8까지는 노트를 다시 만들어 페이지를 갱신할 때 AI 제목으로 덮어썼습니다. 또 `vibelog sessions`가 시작 시각이 아니라 마지막 활동 시각으로 정렬해, 이어서 작업한(resume) 세션의 오늘 작업이 옛 날짜 줄에 묻히지 않습니다.
+
+| 항목 | v1.8 | v1.9 | 이유 |
+| --- | --- | --- | --- |
+| notes 테이블 | AI 제목만 (body\_json) | `title`(Notion에서 고친 제목, 없으면 NULL) 추가 | 내가 고친 제목을 재생성 뒤에도 지키기 |
+| `vibelog sync` | Title 속성을 덮어씀 | Notion Title이 보낸 값과 다르면 로컬에 저장하고, 이후 게시 때 그 제목을 보냄 | 제목은 Notion에서 고치는 것이 자연스러움 |
+| `vibelog sessions` | 시작 시각 표시·정렬 | 마지막 활동 시각 표시·정렬 | 이어서 작업한 세션도 오늘 작업으로 보이게 |
 
 ## v1.7 대비 변경 요약 (v1.8)
 
@@ -292,7 +302,7 @@ SQLite 파일 하나(`%LOCALAPPDATA%\VibeLog\vibelog.db`)가 원본이고 Notion
 | turns | id, session\_id, ordinal, external\_turn\_id, prompt\_text, assistant\_text, tree\_before, tree\_after, status | (session\_id, ordinal) UNIQUE |
 | events | id, session\_id, turn\_id, event\_name, tool\_name, payload\_json, source\_fingerprint, received\_at, exit\_code | source\_fingerprint UNIQUE. exit\_code는 Codex 명령 종료 코드(transcript에서 읽음, 모르면 NULL) |
 | file\_changes | id, turn\_id, path, change\_type, patch, attribution(observed/correlated/uncertain/user) |  |
-| notes | id, project\_id, scope\_json, body\_json, status(pending/draft/published), archived(0/1), notion\_page\_id, content\_hash, created\_at | notion\_page\_id UNIQUE |
+| notes | id, project\_id, scope\_json, body\_json, title(Notion에서 고친 제목, NULL이면 AI 제목), status(pending/draft/published), archived(0/1), notion\_page\_id, content\_hash, created\_at | notion\_page\_id UNIQUE |
 | note\_evidence | note\_id, ref\_id, ref\_type(event/file\_change), claim |  |
 | troubleshooting | id, note\_id, project\_id, position, status(해결/미해결), body\_json, content\_hash, notion\_page\_id, removed | (note\_id, position) UNIQUE, notion\_page\_id UNIQUE. P1 |
 
@@ -340,6 +350,7 @@ Notion은 검토 화면입니다. 노트는 Draft로 올라가고, 내가 Notion
 - **생성:** `notion_page_id`가 없으면 페이지를 만들고 즉시 DB에 저장합니다. 만들기 전에 VibeLog ID로 Notion을 조회해, 중간에 죽어서 생긴 고아 페이지가 있으면 그것을 쓰니다.
 - **갱신:** 토글 블록 안만 교체합니다. "내 메모"와 속성 중 Status는 절대 덮어쓰지 않습니다. 해시 비교나 버전 충돌 로직은 두지 않습니다.
 - **보관 (P1):** `vibelog sync`는 Dev Notes에서 Status가 Archived인 노트와, 페이지가 휴지통에 있거나 없어진 노트를 `archived=1`로 표시합니다. `status`(draft/published)는 바꾸지 않습니다. Status를 Draft나 Published로 되돌리거나 휴지통에서 복원하면 다음 `sync`가 보관을 풉니다. 휴지통 여부는 조회 결과에 없는 노트의 페이지를 하나씩 확인해 알아내며, 이미 보관으로 표시한 노트는 다시 확인하지 않습니다. 게시하다가 페이지가 휴지통에 있는 것을 알게 됐을 때도 보관으로 표시합니다. 보관한 노트는 `vibelog sessions`에 `archived`로 나오고, `vibelog search`는 그 항목도 계속 찾습니다(지난 해결책은 여전히 쓸모가 있음).
+- **제목 (P1):** `vibelog sync`와 재생성 전 상태 가져오기는 Dev Notes의 Title이 VibeLog가 보낸 값과 다르면 내가 고친 것으로 보고 `notes.title`에 저장합니다. 이후 게시·갱신은 그 제목을 Title에 보내므로 재생성해도 AI 제목으로 돌아가지 않습니다. `vibelog sessions`, `vibelog week`, `vibelog search`도 고친 제목을 보여줍니다. 로컬 Markdown 파일(`notes/<id>.md`)은 AI가 만든 그대로 둡니다.
 - **내가 토글 안을 고쳤다면:** 재생성은 명령에 `--force`를 붙였을 때만 합니다. 기본은 Published 노트를 다시 쓰지 않는 것입니다.
 - **오류:** 429·529는 `Retry-After`만큼 기다린 뒤, 5xx와 네트워크 오류는 지수 백오프로 최대 5회 재시도합니다. 단, 페이지 생성과 블록 추가는 실패 응답을 받아도 저장됐을 수 있어 5xx와 응답 유실 때 그 자리에서 다시 보내지 않고, 다음 실행의 조회·재작성에 맡깁니다(중복 방지). 그 뒤에도 실패하면 `sync_error`에 남기고 다음 실행에서 다시 시도합니다. 요청은 초당 평균 3회 이하로 맞춥니다.
 - **API 버전:** `Notion-Version: 2026-03-11`. database\_id와 data\_source\_id를 구분하고, 삭제 여부는 `in_trash` 필드를 씁니다.
@@ -432,6 +443,8 @@ P1 Codex                                    [- - - -]  (MVP 이후)
 - [x] (P1) `vibelog sync`는 Notion에서 Status가 Archived이거나 페이지가 휴지통에 있는 노트를 보관으로 표시하고, 되돌리면 보관을 푼다. 승인 상태(draft/published)는 바꾸지 않는다.
 - [x] (P1) 보관한 노트는 `vibelog week`의 정리할 Draft에, 그 노트의 항목은 미해결 트러블슈팅에 나오지 않는다. 그 세션은 노트가 없는 세션에도 나오지 않는다.
 - [x] (P1) 이미 보관으로 표시한 노트는 다음 `sync`에서 Notion 페이지를 다시 조회하지 않는다.
+- [x] (P1) Notion에서 고친 노트 제목은 `vibelog sync`가 로컬에 저장하고, 노트를 `--force`로 다시 만들어도 Title이 고친 제목으로 남는다.
+- [x] (P1) `vibelog sessions`는 마지막 활동 시각으로 보여주고 정렬한다. 오래전에 시작한 세션을 이어서 작업하면 맨 위에 오늘 날짜로 나온다.
 
 ## 13. 저장소 구조
 

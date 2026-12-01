@@ -198,6 +198,8 @@ def _echo_sync(report) -> None:
         typer.echo(f"건너뜀: {title} (Notion 휴지통에 있음)")
     for change in report.pulled:
         typer.echo(f"상태 반영: {change}")
+    for change in report.renamed:
+        typer.echo(f"제목 반영: {change}")
     for title, error in report.failed:
         typer.echo(f"[!!] Notion 실패, 다음 `vibelog sync`에서 다시 시도: {title}: {error}")
 
@@ -230,7 +232,7 @@ def sync() -> None:
         _fail("Notion 설정이 없습니다. `vibelog notion-setup <허브 페이지 URL>`을 먼저 실행하세요.")
     report = notion.run_sync()
     _echo_sync(report)
-    if not (report.published or report.trashed or report.pulled or report.failed):
+    if not (report.published or report.trashed or report.pulled or report.renamed or report.failed):
         typer.echo("동기화할 것이 없습니다.")
 
 

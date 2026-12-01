@@ -552,7 +552,7 @@ def session_line(output: str, session: str) -> str:
 
 
 def test_sessions_lists_recent_sessions_one_line_each(home, tmp_path, monkeypatch, note_mod):
-    """세션마다 한 줄: 시작 시각, 세션 id(--session에 씀), 프로젝트, 도구(진행 중이면 *), 노트 상태,
+    """세션마다 한 줄: 마지막 활동 시각, 세션 id(--session에 씀), 프로젝트, 도구(진행 중이면 *), 노트 상태,
     노트 제목(Notion 페이지와 같음) 또는 노트가 없으면 첫 질문."""
     proj = t1_session(tmp_path)
     for name in (Q_UPS, Q_STOP, Q_END):
@@ -578,6 +578,31 @@ def test_sessions_lists_recent_sessions_one_line_each(home, tmp_path, monkeypatc
     assert output.index("284662ec") < output.index("afa7e60d")
     limited = cli("sessions", "--limit", "1").output
     assert "284662ec" in limited and "afa7e60d" not in limited
+
+
+def test_sessions_sorts_and_shows_by_last_activity(home, tmp_path, monkeypatch, note_mod):
+    """이어서 작업한(resume) 세션은 시작이 오래됐어도 마지막 활동 시각으로 보여주고 그 순서로 정렬한다.
+    실사용(2026-12-01): 11-26에 시작한 세션을 이어서 작업했더니 오늘 작업이 11-26 줄에 묻혔다."""
+    from datetime import datetime
+
+    proj = repo_with_prd(tmp_path)
+    cli("add", str(proj))
+    for name in (Q_UPS, Q_STOP, Q_END):
+        hook(name, proj)
+    hook(T1_UPS, proj)
+    hook(T1_STOP, proj)  # afa7e60d가 마지막으로 활동
+    ingest()
+    with db(home) as conn:
+        updated = conn.execute("UPDATE sessions SET started_at = '2026-01-02T03:04:05Z'"
+                               " WHERE external_session_id LIKE 'afa7e60d%'").rowcount  # 오래전에 시작한 세션을 이어서 작업
+    assert updated == 1
+
+    output = cli("sessions").output
+
+    assert output.index("afa7e60d") < output.index("284662ec")
+    resumed = session_line(output, "afa7e60d")
+    assert resumed.startswith(datetime.now().strftime("%m-%d")), resumed
+    assert not resumed.startswith("01-02"), resumed
 
 
 def test_sessions_says_when_empty(home):
