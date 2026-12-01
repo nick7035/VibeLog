@@ -6,6 +6,7 @@ Claude Code·Codex CLI 작업을 Hook으로 수집해, 실제 코드 변경을 �
 ## 현재 단계
 
 - 진행 중: 없음 (다음 단계는 사용자와 정한다). 실사용 관찰(PRD 14장 2주 확인)은 2026-11-16 사용자 판단으로 완료, 이후 관찰은 단계 진행과 함께 한다
+- 완료: sessions 마지막 활동 정렬·Notion 제목 반영 (2026-12-01, PRD v1.9. 실사용에서 이어서 작업한 orbit 세션이 오늘 날짜로 맨 위에 나오고, Notion에서 고친 제목이 `vibelog sync`로 반영되는 것을 확인)
 - 완료: P1 주간 회고 `vibelog week` (2026-11-16, PRD v1.7, 보관 처리는 v1.8. 실사용 DB에서 `vibelog sync`가 Notion의 Archived를 반영하고 `vibelog week`의 정리할 Draft가 6개에서 5개로 줄어든 것을 확인, 완료는 사용자 판단)
 - 완료: P1 트러블슈팅 검색 `vibelog search` (2026-11-16, PRD v1.6. 실사용 DB에서 Playwright 오류 문구로 pixel-spike 항목을 찾음, 명령 출력의 ANSI 색상 코드 제거)
 - 완료: P1 Troubleshooting DB (2026-11-16, PRD v1.5. 실사용 세션 eac3e06d의 실패 명령 3개가 Troubleshooting 페이지 2개(해결)로 게시됨, 같은 원인 실패는 한 항목으로 묶임)
