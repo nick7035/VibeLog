@@ -52,7 +52,7 @@ def test_prompt_review_total_is_computed_and_claims_checked(home, tmp_path, monk
     assert [i["inferred"] for i in pr["improvements"]] == [False, True]
 
     md = markdown(home, only_note(home)["id"])
-    section = md.split("### 프롬프트 점수")[1].split("### 근거 목록")[0]
+    section = md.split("### 프롬프트 점수")[1]
     assert "**48 / 100**" in section
     assert "목표 명확성" in section and "18/20" in section
     assert "끝났다고 볼 조건을 적는다" in section

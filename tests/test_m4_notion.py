@@ -344,7 +344,7 @@ def test_note_is_published_as_draft_with_memo_above_ai_toggle(hub, home, tmp_pat
     assert _plain(top[2]["toggle"]["rich_text"]) == "AI 노트 · VibeLog 자동 생성"
     headings = [_plain(b["heading_2"]["rich_text"]) for b in hub.tree(top[2]["id"]) if b["type"] == "heading_2"]
     assert headings == ["요약", "내가 한 질문", "작업 흐름", "변경 파일", "구조와 데이터 흐름", "핵심 코드", "결정과 이유",
-                        "시도와 실패", "트러블슈팅", "검증", "남은 일", "프롬프트 점수", "근거 목록"]
+                        "시도와 실패", "트러블슈팅", "검증", "남은 일", "프롬프트 점수"]
 
 
 def test_markdown_structure_becomes_notion_blocks(api):
@@ -725,20 +725,3 @@ def test_doctor_reports_unsynced_notes(hub, home, tmp_path, monkeypatch, note_mo
     out = cli("doctor").output
 
     assert "[!!] Notion 게시 대기 1건" in out and "거부됨" in out
-
-
-def test_multiline_evidence_stays_one_list_item(api, note_mod):
-    """근거 설명에 여러 줄 명령이 들어 있어도 목록 항목 하나로 남는다."""
-    from vibelog import notion
-    from vibelog.schema import Note
-
-    statement = {"text": "x", "evidence_refs": []}
-    note = Note(title="t", goal=statement, summary=statement, timeline=[], changes=[], architecture=statement, key_code=[],
-                decisions=[], mistakes=[], verification={"status": "미실행", "detail": "없음"}, next_steps=[])
-    material = note_mod.Material(context="", refs={"E1": note_mod.Ref("event", "1", "명령: ls\n…[3자 생략]…\necho")},
-                                 questions=[], tests=[], scope_text="s", limited=False)
-
-    blocks = notion.ai_blocks(note_mod.render(note, material, "id", "p"))
-
-    assert blocks[-1]["type"] == "bulleted_list_item"
-    assert blocks[-2]["type"] == "heading_2"

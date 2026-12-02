@@ -45,14 +45,17 @@ CLAUDE_TIMEOUT_S = 900
 
 MIN_TURNS = 3              # 기본 모드: 변경 파일 0개이고 턴이 이보다 적으면 건너뜀
 DIFF_BUDGET = 60_000       # 바이트. 넘으면 파일별 stat + 핵심 파일 TOP_FILES개만 전문
-TOP_FILES = 5
+TOP_FILES = 3               # v1.10: 5 → 3 (사용량 보호)
 MAX_PATCH = 20_000         # 전문을 넣는 파일 하나의 최대 글자 수
-MAX_OUTPUT = 1_500         # 일반 명령 출력
+MAX_OUTPUT = 1_500         # 실패한 명령·도구의 출력 (성공한 일반 명령의 출력은 넣지 않는다)
+MAX_COMMAND = 200          # 자료에 넣는 명령: 첫 줄만 이 길이까지 (의도만 알면 된다, 2026-12-02 사용자 결정)
+NOTE_MODEL = "sonnet"      # 노트는 모두 Sonnet이 쓴다 (사용량 보호, 2026-12-02 사용자 결정)
 MAX_TEST_OUTPUT = 4_000    # 테스트 명령 출력 (끝부분 요약이 중요)
-MAX_ANSWER = 3_000         # AI 답변
+MAX_ANSWER = 1_000         # AI 답변 (v1.10: 3,000 → 1,000. 질문과 작업을 이해할 만큼만)
 MAX_QUESTION = 4_000
 MAX_BEFORE = 400           # 질문 바로 앞 Claude 메시지의 끝부분
 MAX_ERROR = 1_500          # 트러블슈팅 항목에 붙이는 오류 출력
+MAX_INPUT_BYTES = 300_000  # claude -p에 보내는 지시문+자료 상한. 넘으면 --allow-large 없이는 보내지 않는다 (사용량 보호)
 EXCLUDED_OUTPUT = "(출력 생략: 제외 경로를 다룬 명령)"
 # 터미널 색상·제어 코드 (CSI, OSC). 테스트 도구 출력에 섞여 오고, 그대로 두면 노트·Notion에 `[2m` 같은 잔해가 보인다
 ANSI = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|[@-Z\\-_])")
@@ -79,6 +82,10 @@ class ClaudeError(RuntimeError):
 
 class NoteFailed(RuntimeError):
     pass
+
+
+class NoteTooLarge(RuntimeError):
+    """자료가 MAX_INPUT_BYTES를 넘어 claude -p를 부르지 않았다. 사용자에게 그대로 보여준다."""
 
 
 # ---------- 범위 ----------
@@ -537,10 +544,10 @@ def gather(conn, project: sqlite3.Row, scope: dict) -> Material:
                                      output=EXCLUDED_OUTPUT if excluded else _clip(output, MAX_ERROR)))
                 if is_test:
                     tests.append(label)
-                out += ["", f"[{label}] 명령 · {'테스트 · ' if is_test else ''}{status}", _fence(command, "shell")]
+                out += ["", f"[{label}] 명령 · {'테스트 · ' if is_test else ''}{status}", _fence(_intent(command), "shell")]
                 if excluded:
                     out.append(EXCLUDED_OUTPUT)
-                elif output:
+                elif output and (failed or is_test):  # 성공한 일반 명령의 출력은 노트에 쓸 데가 없다
                     out.append(_fence(_clip(output, MAX_TEST_OUTPUT if is_test else MAX_OUTPUT)))
             elif failed:
                 paths = [tool_input.get(k) for k in redact.PATH_KEYS if isinstance(tool_input.get(k), str)]
@@ -559,6 +566,13 @@ def gather(conn, project: sqlite3.Row, scope: dict) -> Material:
     out += _changes_section(conn, turns, root, extra, add)
     context = redact.mask_text("\n".join(out) + "\n")
     return Material(context, refs, questions, tests, text, limited, tool)
+
+
+def _intent(command: str) -> str:
+    """자료에 넣는 명령: 의도를 알 만큼만 (첫 줄, MAX_COMMAND자). 트러블슈팅 항목에는 Ref.command의 원문을 쓴다."""
+    lines = command.strip().splitlines() or [""]
+    first = lines[0] if len(lines) == 1 else f"{lines[0]} …(+{len(lines) - 1}줄)"
+    return first if len(first) <= MAX_COMMAND else first[:MAX_COMMAND - 1] + "…"
 
 
 def _preceding_message(conn, turn, session: str, answer_label: dict[str, str], add, out: list[str],
@@ -598,34 +612,41 @@ def _changes_section(conn, turns, root: str, extra: list[str], add) -> list[str]
     if not rows:
         return out + ["", "(이 범위에서 기록된 파일 변경 없음)"]
 
-    items = []
+    # 파일당 한 줄 (v1.10): 같은 파일을 여러 턴에서 고치면 턴과 +/-를 합친다. 근거 ID는 그 파일의 마지막 변경을 가리킨다
+    by_path: dict[str, list[sqlite3.Row]] = {}
     for r in rows:
-        added, removed = _stat(r["patch"])
-        where = "프로젝트 밖 파일 · " if Path(r["path"]).is_absolute() or re.match(r"^[A-Za-z]:/", r["path"]) else ""
-        attribution = ATTRIBUTION[r["attribution"]]
-        label = add("F", Ref("file_change", r["id"],
-                             f"{r['path']} · {r['change_type']} · {where}{attribution} (턴 {ordinal[r['turn_id']]})"))
-        items.append((label, r, added, removed, where + attribution))
+        by_path.setdefault(r["path"], []).append(r)
+    items = []
+    for path, changes in by_path.items():
+        stats = [_stat(r["patch"]) for r in changes]
+        added, removed = sum(s[0] for s in stats), sum(s[1] for s in stats)
+        where = "프로젝트 밖 파일 · " if Path(path).is_absolute() or re.match(r"^[A-Za-z]:/", path) else ""
+        kinds = ", ".join(dict.fromkeys(r["change_type"] for r in changes))
+        attribution = where + "/".join(dict.fromkeys(ATTRIBUTION[r["attribution"]] for r in changes))
+        turns_text = ", ".join(str(n) for n in dict.fromkeys(ordinal[r["turn_id"]] for r in changes))
+        label = add("F", Ref("file_change", changes[-1]["id"], f"{path} · {kinds} · {attribution} (턴 {turns_text})"))
+        patch = "\n".join(r["patch"] for r in changes if r["patch"])
+        ai = any(r["attribution"] != "user" for r in changes)
+        items.append((label, path, kinds, attribution, turns_text, added, removed, patch, ai))
 
-    total = sum(len((r["patch"] or "").encode("utf-8")) for _, r, *_ in items)
+    total = sum(len(i[7].encode("utf-8")) for i in items)
     if total > DIFF_BUDGET:
-        ranked = sorted(items, key=lambda i: (i[1]["attribution"] != "user", i[2] + i[3]), reverse=True)
+        ranked = sorted(items, key=lambda i: (i[8], i[5] + i[6]), reverse=True)
         full = {i[0] for i in ranked[:TOP_FILES]}
     else:
         full = {i[0] for i in items}
 
     out += ["", "| ID | 파일 | 변경 | 귀속 | 턴 | +/- |", "| --- | --- | --- | --- | --- | --- |"]
-    for label, r, added, removed, attribution in items:
-        out.append(f"| {label} | {r['path']} | {r['change_type']} | {attribution} | {ordinal[r['turn_id']]} "
-                   f"| +{added}/-{removed} |")
+    for label, path, kinds, attribution, turns_text, added, removed, *_ in items:
+        out.append(f"| {label} | {path} | {kinds} | {attribution} | {turns_text} | +{added}/-{removed} |")
     if len(full) < len(items):
         out += ["", f"전체 diff가 {DIFF_BUDGET // 1000}KB를 넘어, 변경이 큰 파일 {TOP_FILES}개만 전문을 넣었다. "
                     "나머지는 위 표의 stat만 있다 (필요하면 Read로 현재 파일을 읽을 것)."]
-    for label, r, added, removed, attribution in items:
+    for label, path, kinds, attribution, turns_text, added, removed, patch, _ in items:
         if label not in full:
             continue
-        out += ["", f"### [{label}] {r['path']} ({r['change_type']} · {attribution} · 턴 {ordinal[r['turn_id']]})"]
-        out.append(_fence(_clip(r["patch"] or "(patch 없음)", MAX_PATCH), "diff"))
+        out += ["", f"### [{label}] {path} ({kinds} · {attribution} · 턴 {turns_text})"]
+        out.append(_fence(_clip(patch or "(patch 없음)", MAX_PATCH), "diff"))
     return out
 
 
@@ -638,7 +659,8 @@ def build_prompt() -> str:
 
 def claude_command() -> list[str]:
     exe = shutil.which("claude") or "claude"
-    return [exe, "-p", "--output-format", "json", "--tools", READONLY_TOOLS, "--allowedTools", READONLY_TOOLS]
+    return [exe, "-p", "--model", NOTE_MODEL, "--output-format", "json",
+            "--tools", READONLY_TOOLS, "--allowedTools", READONLY_TOOLS]
 
 
 def _spawn(cmd: list[str], *, input: bytes, cwd: str, env: dict, timeout: float) -> subprocess.CompletedProcess:
@@ -750,9 +772,8 @@ def check(note: Note, material: Material) -> Note:
 # ---------- Markdown ----------
 
 def _refs(claim: Claim) -> str:
-    if claim.inferred:
-        return " *(추론)*"
-    return f" `{', '.join(claim.evidence_refs)}`" if claim.evidence_refs else ""
+    """근거 ID는 노트에 보이지 않는다(근거 연결은 note_evidence에 남는다). 근거가 없는 주장만 "추론"으로 표시한다."""
+    return " *(추론)*" if claim.inferred else ""
 
 
 def render(note: Note, material: Material, note_id: str, project_name: str) -> str:
@@ -772,9 +793,9 @@ def render(note: Note, material: Material, note_id: str, project_name: str) -> s
 
     out += ["### 내가 한 질문", ""]
     for label, ordinal, question, before in material.questions:
-        out.append(f"- **턴 {ordinal}** `{label}`")
+        out.append(f"- **턴 {ordinal}**")
         if before:
-            out.append(f"  - {material.tool}: {' '.join(before[1].split())} `{before[0]}`")
+            out.append(f"  - {material.tool}: {' '.join(before[1].split())}")
         out.append(f"  - 나: {_clip(' '.join(question.split()), 300)}")
     out += ["- (없음)"] if not material.questions else []
     out.append("")
@@ -843,9 +864,6 @@ def render(note: Note, material: Material, note_id: str, project_name: str) -> s
     else:
         out.append("- (채점 없음)")
     out.append("")
-
-    out += ["### 근거 목록", ""]
-    out += [f"- `{label}` {' '.join(ref.desc.split())}" for label, ref in material.refs.items()] or ["- (없음)"]
     return redact.mask_text("\n".join(out) + "\n")
 
 
@@ -856,14 +874,13 @@ def _command_block(logs: list[CommandLog]) -> list[str]:
 
 def issue_lines(item: Issue, compact: bool) -> list[str]:
     """트러블슈팅 항목 하나. compact면 노트 본문용(#### 제목 + 목록), 아니면 Troubleshooting 페이지 본문용."""
-    fixed = f" (고친 뒤 성공: `{', '.join(item.fixed_refs)}`)" if item.fixed_refs else ""
+    fixed = " (고친 뒤 명령 성공)" if item.fixed_refs else ""
     resolution = (item.resolution.strip() or "(아직 못 풀었음)") + fixed
-    failed = ", ".join(item.failure_refs)
     if compact:
         return [f"#### {item.title} — {item.status}{_refs(item)}", "",
                 f"- 증상: {item.symptom}", f"- 원인: {item.cause}", f"- 해결: {resolution}",
-                f"- 실패한 명령: `{failed}`", "", *_command_block(item.failures)]
-    return ["### 증상", "", item.symptom, "", f"### 실패한 명령 `{failed}`", "", *_command_block(item.failures),
+                "- 실패한 명령:", "", *_command_block(item.failures)]
+    return ["### 증상", "", item.symptom, "", "### 실패한 명령", "", *_command_block(item.failures),
             "### 원인", "", item.cause + _refs(item), "", "### 해결", "", resolution, "", *_command_block(item.fixed)]
 
 
@@ -872,8 +889,6 @@ def render_issue_page(body: dict) -> str:
     item = Issue.model_validate(body["issue"])
     out = [f"> 상태 {item.status} · 노트 「{body['note_title']}」 · 도구 {body.get('tool', 'Claude')}", ""]
     out += issue_lines(item, compact=False)
-    out += ["### 근거 목록", ""]
-    out += [f"- `{label}` {' '.join(desc.split())}" for label, desc in body["refs"].items()] or ["- (없음)"]
     return redact.mask_text("\n".join(out) + "\n")
 
 
@@ -902,7 +917,7 @@ def _claim_text(claim: Claim) -> str:
     return ""
 
 
-def generate(conn, note_id: str, progress=lambda message: None) -> Path:
+def generate(conn, note_id: str, progress=lambda message: None, allow_large: bool = False) -> Path:
     """노트 하나를 만든다. 실패하면 notes.error에 남기고 NoteFailed. 각 단계는 바로 커밋한다.
 
     progress(message): claude -p는 몇 분 걸리고 그동안 출력이 없으므로, 호출 전과 재시도 때 알린다.
@@ -922,6 +937,12 @@ def generate(conn, note_id: str, progress=lambda message: None) -> Path:
 
     stdin = f"{prompt}\n\n{material.context}"
     size_kb = len(stdin.encode("utf-8")) / 1000
+    if size_kb * 1000 > MAX_INPUT_BYTES and not allow_large:
+        if row["body_json"] is None:  # 아직 내용이 없는 노트는 지운다. 남기면 매번 실패 재시도로 다시 걸린다
+            with conn:
+                conn.execute("DELETE FROM notes WHERE id = ?", (note_id,))
+        raise NoteTooLarge(f"자료 {size_kb:,.0f}KB가 기준 {MAX_INPUT_BYTES // 1000}KB를 넘어 만들지 않았습니다. "
+                           "사용량을 많이 씁니다. 그래도 만들려면 같은 명령에 --allow-large를 붙이세요")
     note, errors = None, []
     for _ in range(2):  # 실패하면 1회 재시도
         if errors:
@@ -1009,7 +1030,7 @@ def save_troubleshooting(conn, note_id: str, project_id: str, note: Note, materi
 
 
 def run(session: str | None = None, commit: str | None = None, since: str | None = None,
-        cwd: Path | None = None, progress=lambda message: None, force: bool = False) -> Report:
+        cwd: Path | None = None, progress=lambda message: None, force: bool = False, allow_large: bool = False) -> Report:
     """`vibelog note` 본체. 범위를 못 정하면 ScopeError. progress는 진행 상황 한 줄씩 (generate 참고).
 
     Published 노트는 force일 때만 다시 만든다 (PRD 9장).
@@ -1043,7 +1064,9 @@ def run(session: str | None = None, commit: str | None = None, since: str | None
             row = conn.execute("SELECT scope_json FROM notes WHERE id = ?", (note_id,)).fetchone()
             label = scope_text(conn, json.loads(row["scope_json"]))
             try:
-                report.created.append((label, generate(conn, note_id, progress)))
+                report.created.append((label, generate(conn, note_id, progress, allow_large)))
+            except NoteTooLarge as e:
+                report.skipped.append(f"{label}: {e}")
             except NoteFailed as e:
                 report.failed.append((label, str(e)))
     finally:

@@ -34,7 +34,7 @@ Q_END = "SessionEnd_none_20261104T161240_728370.json"
 FAIL_BASH = "PostToolUseFailure_Bash_20261104T161858_300125.json"
 
 SECTIONS = ["## 내 메모", "### 요약", "### 내가 한 질문", "### 작업 흐름", "### 변경 파일", "### 구조와 데이터 흐름",
-            "### 핵심 코드", "### 결정과 이유", "### 시도와 실패", "### 트러블슈팅", "### 검증", "### 남은 일", "### 프롬프트 점수", "### 근거 목록"]
+            "### 핵심 코드", "### 결정과 이유", "### 시도와 실패", "### 트러블슈팅", "### 검증", "### 남은 일", "### 프롬프트 점수"]
 
 
 # ---------- 가짜 claude -p ----------
@@ -196,6 +196,8 @@ def test_default_note_writes_context_db_rows_and_markdown(home, tmp_path, monkey
     assert positions == sorted(positions)
     assert md.startswith("# PRD를 docs로 옮기고 단계 갱신")
     assert "PRD를 docs/로 옮기고" in md                          # 질문은 DB에서 그대로
+    # 근거 ID는 노트에 보이지 않는다 (2026-12-02 사용자 요청). 근거 연결은 note_evidence에 남는다
+    assert "근거 목록" not in md and not re.search(r"`[EF]\d+", md), md
     assert str(home / "notes" / f"{row['id']}.md") in result.output
 
 
@@ -213,6 +215,7 @@ def test_claude_runs_readonly_from_project_root_with_disable_env(home, tmp_path,
     assert cmd[cmd.index("--output-format") + 1] == "json"
     assert cmd[cmd.index("--allowedTools") + 1] == "Read,Grep,Glob"
     assert cmd[cmd.index("--tools") + 1] == "Read,Grep,Glob"
+    assert cmd[cmd.index("--model") + 1] == "sonnet"  # 사용량 보호: 노트는 모두 Sonnet이 쓴다 (2026-12-02 사용자 결정)
     assert call["env"]["VIBELOG_DISABLE"] == "1"
     assert same_path(call["cwd"], proj)
 
@@ -432,9 +435,9 @@ def test_bad_output_retried_once_then_queued_and_processed_next_run(home, tmp_pa
     assert (home / "notes" / f"{row['id']}.md").exists()
 
 
-# PRD 7: diff가 총 60KB를 넘으면 파일별 stat만 넣고 핵심 파일 5개만 전문을 넣는다.
+# PRD 7: diff가 총 60KB를 넘으면 파일별 stat만 넣고 핵심 파일 3개만 전문을 넣는다 (v1.10에서 5개 → 3개).
 
-def test_large_diff_includes_stat_for_all_and_full_text_for_top5(home, tmp_path, monkeypatch, note_mod):
+def test_large_diff_includes_stat_for_all_and_full_text_for_top3(home, tmp_path, monkeypatch, note_mod):
     proj = make_repo(tmp_path / "proj", n_files=1)
     cli("add", str(proj))
     hook(A1_UPS, proj)
@@ -452,8 +455,35 @@ def test_large_diff_includes_stat_for_all_and_full_text_for_top5(home, tmp_path,
     for i in range(8):
         assert f"big{i}.py" in context
     full = set(re.findall(r"### \[F\d+\] (big\d)\.py", context))
-    assert full == {"big3", "big4", "big5", "big6", "big7"}
-    assert len(context.encode("utf-8")) < 65_000  # 8개 전문이면 75KB를 넘는다
+    assert full == {"big5", "big6", "big7"}
+    assert len(context.encode("utf-8")) < 45_000  # 5개 전문이면 54KB를 넘는다
+
+
+def test_changes_table_has_one_row_per_file(home, tmp_path, monkeypatch, note_mod):
+    """같은 파일을 여러 턴에서 고치면 표에는 한 줄로 합치고 턴을 모두 적는다 (v1.10, 실사용 표가 3,400줄)."""
+    proj = make_repo(tmp_path / "proj", n_files=1)
+    cli("add", str(proj))
+    hook(A1_UPS, proj)
+    write(proj / "shared.py", "A = 1\n")
+    hook(A1_STOP, proj)
+    hook(A2_UPS, proj)
+    write(proj / "shared.py", "A = 1\nB = 2\nC = 3\n")
+    hook(A2_STOP, proj)
+    hook(A_END, proj)
+    use_claude(monkeypatch, note_mod, note_json)
+
+    cli("note", "--session", "3eb89d5e")
+
+    context = (note_dir(home, only_note(home)["id"]) / "context.md").read_text(encoding="utf-8")
+    rows = [line for line in context.splitlines() if line.startswith("| F") and "shared.py" in line]
+    assert len(rows) == 1, rows
+    assert "1, 2" in rows[0] and "+3/-0" in rows[0], rows[0]  # 턴 1·2, 두 턴의 +/- 합계
+    assert len(re.findall(r"### \[F\d+\] shared\.py", context)) == 1  # 전문도 파일당 한 번
+
+
+def test_long_ai_answer_is_clipped(home, tmp_path, monkeypatch, note_mod):
+    """AI 답변은 질문과 작업을 이해할 만큼만 (v1.10: 3,000자 → 1,000자)."""
+    assert note_mod.MAX_ANSWER == 1_000
 
 
 # 질문의 맥락: "ㄱㄱ" 같은 답은 바로 앞 Claude 메시지를 알아야 읽힌다 (2026-11-05 실사용 피드백)
@@ -603,6 +633,57 @@ def test_sessions_sorts_and_shows_by_last_activity(home, tmp_path, monkeypatch, 
     resumed = session_line(output, "afa7e60d")
     assert resumed.startswith(datetime.now().strftime("%m-%d")), resumed
     assert not resumed.startswith("01-02"), resumed
+
+
+# 명령은 의도만 (2026-12-02 사용자 결정): 노트는 내가 한 질문과 작업을 파악하려는 것이라 명령 전문·성공 출력은 필요 없다
+
+def test_commands_keep_intent_only(home, tmp_path, monkeypatch, note_mod):
+    long_script = "for f in *.py; do\n  python -m pyflakes \"$f\" > /tmp/report-secondline.txt\ndone"
+    proj = t1_session(tmp_path, extra=[
+        bash_event(tmp_path / "proj", long_script, "SUCCESS-OUTPUT-SHOULD-NOT-APPEAR\n" * 50),
+        bash_event(tmp_path / "proj", "echo " + "x" * 600, "ok"),
+        bash_event(tmp_path / "proj", "uv run pytest -q", "FAILURE-OUTPUT-KEPT\n1 failed", failed=True),
+    ])
+    use_claude(monkeypatch, note_mod, note_json)
+
+    cli("note")
+
+    context = (note_dir(home, only_note(home)["id"]) / "context.md").read_text(encoding="utf-8")
+    assert "for f in *.py; do" in context                 # 첫 줄로 의도를 안다
+    assert "report-secondline" not in context             # 나머지 줄은 뺀다
+    assert "SUCCESS-OUTPUT-SHOULD-NOT-APPEAR" not in context  # 성공한 명령의 출력은 뺀다
+    assert "x" * 300 not in context                       # 긴 한 줄도 자른다
+    assert "FAILURE-OUTPUT-KEPT" in context               # 실패·테스트 출력은 트러블슈팅과 검증에 쓰므로 남긴다
+
+
+# 자료 크기 상한 (2026-12-02 사용자 요청): 큰 세션을 다시 만들다 사용량을 다 쓰는 일을 막는다
+
+def test_large_material_is_not_sent_without_allow_large(home, tmp_path, monkeypatch, note_mod):
+    t1_session(tmp_path)
+    monkeypatch.setattr(note_mod, "MAX_INPUT_BYTES", 1_000)
+    fake = use_claude(monkeypatch, note_mod, note_json)
+
+    out = cli("note").output
+
+    assert fake.calls == []                              # claude -p를 부르지 않았다
+    assert "--allow-large" in out and "KB" in out, out
+    assert db(home).execute("SELECT COUNT(*) FROM notes").fetchone()[0] == 0  # 실패 재시도 대상으로 남지 않는다
+
+    cli("note", "--allow-large")
+    assert len(fake.calls) == 1 and only_note(home)["status"] == "draft"
+
+
+def test_large_regeneration_keeps_existing_note(home, tmp_path, monkeypatch, note_mod):
+    t1_session(tmp_path)
+    fake = use_claude(monkeypatch, note_mod, note_json)
+    cli("note")
+    before = only_note(home)
+    monkeypatch.setattr(note_mod, "MAX_INPUT_BYTES", 1_000)
+
+    out = cli("note", "--session", "afa7e60d").output
+
+    assert len(fake.calls) == 1 and "--allow-large" in out
+    assert only_note(home)["content_hash"] == before["content_hash"]
 
 
 def test_sessions_says_when_empty(home):

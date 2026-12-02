@@ -151,7 +151,7 @@ Published 노트는 `vibelog note`가 다시 만들지 않는다. 굳이 다시 
 
 ### 5.4 노트 읽는 법
 
-- 근거 ID가 붙은 주장은 실제 이벤트·파일 변경에 연결된 것이다.
+- 노트에 근거 ID는 보이지 않는다. 표시가 없는 주장은 실제 이벤트·파일 변경에 연결된 것이다 (연결은 로컬 DB에 남는다).
 - 근거가 없는 주장은 **"추론"**으로 표시된다.
 - 테스트 로그가 없으면 검증은 **"미실행"**이다. VibeLog는 검증 성공을 지어내지 않는다.
 - 근거 수준: Claude의 편집과 Codex의 `apply_patch`는 **Observed**(직접 관찰), Codex 셸 명령으로 생긴 변경은 **Correlated**(시점으로 연결).
@@ -283,9 +283,11 @@ vibelog resume C:\path\to\repo
 | `--commit <sha>` | 그 커밋의 파일을 바꾼 턴들. **등록된 프로젝트 폴더 안에서** 실행한다 |
 | `--since <기간>` | 최근 기간. `30m`, `2h`, `1d` 형식 |
 | `--force` | Published 노트도 다시 만든다 (AI 토글 안을 덮어씀. "내 메모"와 Status는 유지) |
+| `--allow-large` | 자료가 300KB를 넘어도 만든다. 턴이 아주 많은 세션은 Claude 사용량을 많이 쓴다 |
 
 - `--session`, `--commit`, `--since`는 하나만 쓸 수 있다.
-- 노트 생성에는 `claude -p`를 쓴다 (읽기 전용 도구 `Read,Grep,Glob`만 허용, 이 호출 자체는 수집되지 않는다).
+- 노트 생성에는 `claude -p`를 Sonnet 모델로 쓴다 (읽기 전용 도구 `Read,Grep,Glob`만 허용, 이 호출 자체는 수집되지 않는다).
+- 자료에는 질문, AI 답변(1,000자까지), 변경 파일(파일마다 한 줄)과 함께 명령은 첫 줄만 들어간다. 성공한 명령의 출력은 빠지고 실패·테스트 출력만 들어간다.
 - 생성에 실패한 노트는 다음 `vibelog note`에서 자동으로 다시 시도한다.
 - Notion 게시에 실패하면 다음 `vibelog sync`에서 다시 시도한다.
 
@@ -408,6 +410,7 @@ Status를 Draft나 Published로 되돌리거나 휴지통에서 복원하면 다
 | `만들 노트가 없습니다` | 기본 범위는 "오늘 끝난 세션"이다. 진행 중이거나 어제 세션은 `vibelog sessions`로 id를 찾아 `--session`으로 지정 |
 | `현재 폴더가 등록된 프로젝트가 아닙니다` | `--commit`은 프로젝트 폴더 안에서 실행해야 한다 |
 | `Published 노트. 다시 만들려면 --force` | 승인한 노트는 보호된다. 정말 다시 만들려면 `--force` |
+| `자료 N KB가 기준 300KB를 넘어 만들지 않았습니다` | 사용량 보호. 턴이 많은 세션이면 `--since`로 범위를 줄이거나, 그래도 만들려면 `--allow-large` |
 | `Notion 설정이 없어 로컬에만 저장했습니다` | `vibelog notion-setup <허브 URL>` 실행 후 `vibelog sync` |
 | Notion 게시 실패 | 네트워크와 integration 연결(허브 페이지의 Connections)을 확인하고 `vibelog sync` |
 | 수집되면 안 되는 내용이 들어갔다 | `vibelog forget --session <id>`, 이후 `.vibelogignore`에 경로 추가 |

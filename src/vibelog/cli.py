@@ -158,6 +158,7 @@ def note(
     commit: Optional[str] = typer.Option(None, "--commit", help="커밋 sha. 현재 폴더의 프로젝트에서 찾는다"),
     since: Optional[str] = typer.Option(None, "--since", help="최근 기간 (예: 30m, 2h, 1d)"),
     force: bool = typer.Option(False, "--force", help="Published 노트도 다시 만든다 (토글 안을 덮어씀)"),
+    allow_large: bool = typer.Option(False, "--allow-large", help="자료가 기준(300KB)을 넘어도 만든다 (사용량을 많이 씀)"),
 ) -> None:
     """작업 단위 개발 기록 노트를 만들고 Notion에 Draft로 올린다. 기본: 오늘 끝난 세션 중 노트가 없는 것."""
     from vibelog import note as note_mod
@@ -172,7 +173,7 @@ def note(
         except notion.NotionError as e:
             typer.echo(f"[!!] Notion 상태를 가져오지 못했습니다: {e}")
     try:
-        report = note_mod.run(session=session, commit=commit, since=since, progress=typer.echo, force=force)
+        report = note_mod.run(session=session, commit=commit, since=since, progress=typer.echo, force=force, allow_large=allow_large)
     except note_mod.ScopeError as e:
         _fail(str(e))
     for label in report.skipped:
