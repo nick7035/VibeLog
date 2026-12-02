@@ -229,9 +229,12 @@ class FakeNotion:
         return self._ok({"object": "list", "results": [], "has_more": False, "next_cursor": None})
 
     def _delete(self, bid) -> httpx.Response:
+        if self.blocks[bid].get("in_trash"):  # 실제 Notion: 이미 지운 블록은 400
+            return self._bad("Can't edit block that is archived. You must unarchive the block before editing.")
         for siblings in self.children.values():
             if bid in siblings:
                 siblings.remove(bid)
+        self.blocks[bid]["in_trash"] = True
         return self._ok(self.blocks[bid])
 
 
@@ -494,6 +497,20 @@ def test_interrupted_update_is_finished_by_next_sync(hub, home, tmp_path, monkey
     (page,) = hub.note_pages()
     row = only_note(home)
     assert row["sync_error"] is None and row["sync_attempts"] == 0
+    assert "새 요약" in hub.text_of(hub.toggle(page["id"])["id"])
+
+
+def test_update_survives_lost_delete_response(hub, home, tmp_path, monkeypatch, note_mod):
+    """실사용(2026-12-02): 블록 삭제의 응답이 끊겨 다시 보내면 Notion은 "이미 지운 블록"이라고 400을 준다.
+    지우려던 블록이 지워진 것이니 성공으로 보고 갱신을 마친다."""
+    published(tmp_path, monkeypatch, note_mod)
+    hub.fail("DELETE", r"/blocks/[0-9a-f]+", lambda r: (httpx.ReadTimeout("응답 없음"), "after"))
+
+    use_claude(monkeypatch, note_mod, lambda prompt: note_json(prompt, summary={"text": "새 요약", "evidence_refs": []}))
+    cli("note", "--session", session_id(home))
+
+    (page,) = hub.note_pages()
+    assert only_note(home)["sync_error"] is None
     assert "새 요약" in hub.text_of(hub.toggle(page["id"])["id"])
 
 

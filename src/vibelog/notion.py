@@ -450,8 +450,17 @@ def _replace_toggle(api: Client, page_id: str, blocks: list[dict]) -> None:
         api.append(page_id, [_toggle_block()])
         toggle = _find_toggle(api, page_id)
     for block in list(api.children(toggle)):
-        api.request("DELETE", f"/blocks/{block['id']}")
+        _delete_block(api, block["id"])
     api.append(toggle, blocks)
+
+
+def _delete_block(api: Client, block_id: str) -> None:
+    """응답이 끊겨 다시 보낸 삭제는 Notion이 "이미 지운 블록"이라며 400을 준다. 지워진 것이니 성공으로 본다."""
+    try:
+        api.request("DELETE", f"/blocks/{block_id}")
+    except NotionError as e:
+        if not (e.status == 400 and "is archived" in str(e)):
+            raise
 
 
 def _touch_project(conn: sqlite3.Connection, api: Client, project_id: str, project_page: str) -> None:
