@@ -63,6 +63,7 @@ ANSI = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|[@-
 _ANSI_LEFTOVER = re.compile(r"\[(?:[0-9;]+m?|m)")
 
 COMMAND_TOOLS = ("Bash", "PowerShell")
+TOOL_LABELS = {"claude": "Claude", "codex": "Codex", "agy": "Antigravity"}  # 노트 머리말·Notion Tool 속성
 TEST_COMMAND = re.compile(
     r"(?i)\b(?:pytest|py\.test|unittest|tox|nox|vitest|jest|(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?test"
     r"|go\s+test|cargo\s+test|dotnet\s+test|mvnw?\b[^\n]*\btest|gradlew?\b[^\n]*\btest)\b")
@@ -344,7 +345,7 @@ def week_review(conn, last: bool = False, today: date | None = None) -> dict:
                              (s["id"],)).fetchone()
         started = datetime.fromisoformat(s["started_at"].replace("Z", "+00:00")).astimezone()
         sessions.append({"id": s["external_session_id"][:8], "project": s["project"], "status": s["status"],
-                         "tool": "Codex" if s["provider"] == "codex" else "Claude",
+                         "tool": tool_label(s["provider"]),
                          "started": started.strftime("%m-%d %H:%M"),
                          "question": " ".join((first["prompt_text"] or "").split())[:200]})
 
@@ -381,7 +382,7 @@ def list_sessions(conn, limit: int) -> list[dict]:
         last = ULID.from_str(r["last_event"]).datetime.astimezone()
         out.append({
             "id": r["external_session_id"][:8], "project": r["project"], "status": r["status"],
-            "tool": "Codex" if r["provider"] == "codex" else "Claude",
+            "tool": tool_label(r["provider"]),
             "started": last.strftime("%m-%d %H:%M"), "turns": r["turns"],
             "changes": _ai_change_count(conn, _session_turns(conn, r["id"])),
             "note": ("archived" if note["archived"] else note["status"]) if note else "-",
@@ -413,7 +414,7 @@ class Material:
     tests: list[str]                        # 테스트 실행 근거 ID (시간순)
     scope_text: str
     limited: bool                           # 스냅샷 없는 턴이 있음 → 코드 근거 제한
-    tool: str = "Claude"                    # 노트 머리말·Notion Tool 속성. 범위의 세션이 모두 Codex일 때만 "Codex"
+    tool: str = "Claude"                    # 노트 머리말·Notion Tool 속성. 범위의 세션이 모두 한 도구일 때만 그 도구 (TOOL_LABELS)
 
 
 def _clip(text: str | None, limit: int) -> str:
@@ -484,20 +485,24 @@ def gather(conn, project: sqlite3.Row, scope: dict) -> Material:
 
     questions, tests = [], []
     limited = any(not (t["tree_before"] and t["tree_after"]) for t in turns)
-    tool = "Codex" if turns and all(t["provider"] == "codex" for t in turns) else "Claude"
+    providers = {t["provider"] for t in turns}
+    tool = tool_label(providers.pop()) if len(providers) == 1 else "Claude"  # 여러 도구가 섞이면 Claude
     text = scope_text(conn, scope)
     out = ["# 작업 자료", "", f"- 프로젝트: {project['name']}", f"- 범위: {text}", f"- 턴: {len(turns)}개"]
     if any(t["provider"] == "codex" for t in turns):
         out.append("- 도구: Codex CLI 턴이 있다. Codex가 apply_patch로 고친 파일은 패치로 확인했고(\"AI가 수정\"), "
                    "셸 명령으로 바뀐 파일은 Git diff로만 확인했다(\"이 작업 중 변경\").")
+    if any(t["provider"] == "agy" for t in turns):
+        out.append("- 도구: Antigravity CLI 턴이 있다. edit_file·write_file로 고친 파일은 도구 입력으로 확인했고(\"AI가 수정\"), "
+                   "명령으로 바뀐 파일은 Git diff로만 확인했다(\"이 작업 중 변경\").")
     if limited:
         out.append("- 코드 근거 제한: Git 스냅샷이 없는 턴이 있어, 그 턴의 파일 변경은 도구 입력(Claude Edit/Write, "
-                   "Codex apply_patch)으로만 확인했다. 셸 명령으로 바뀐 파일은 빠져 있을 수 있다.")
+                   "Codex apply_patch, agy edit_file/write_file)으로만 확인했다. 셸 명령으로 바뀐 파일은 빠져 있을 수 있다.")
 
     answer_label: dict[str, str] = {}  # 턴 id → 자료에 넣은 AI 답변의 근거 ID
     for turn in turns:
         session = turn["external_session_id"][:8]
-        turn_tool = "Codex" if turn["provider"] == "codex" else "Claude"
+        turn_tool = tool_label(turn["provider"])
         out += ["", f"## 턴 {turn['ordinal']} (세션 {session}, {turn_tool})"]
         events = conn.execute("SELECT * FROM events WHERE turn_id = ? ORDER BY id", (turn["id"],)).fetchall()
         prompt_event = next((e for e in events if e["event_name"] == "UserPromptSubmit"), None)
@@ -529,8 +534,8 @@ def gather(conn, project: sqlite3.Row, scope: dict) -> Material:
                 output = ANSI.sub("", output)
                 if e["exit_code"] is not None and e["exit_code"] != 0:
                     failed = True
-                # Codex는 종료 코드가 transcript에만 있다. 못 읽었으면 결과를 모른다
-                unknown = turn["provider"] == "codex" and e["exit_code"] is None and not failed
+                # Codex(transcript)·agy(result 문구)는 종료 코드를 따로 읽는다. 못 읽었으면 결과를 모른다
+                unknown = turn["provider"] != "claude" and e["exit_code"] is None and not failed
                 # Hook이 출력을 지웠거나 결과를 모르는 명령은 실패가 아니면 테스트 로그로 세지 않는다 (검증을 지어내지 않음)
                 is_test = bool(TEST_COMMAND.search(command)) and (failed or output != redact.EXCLUDED)
                 if is_test and TEST_FAILED.search(output):
@@ -568,6 +573,10 @@ def gather(conn, project: sqlite3.Row, scope: dict) -> Material:
     return Material(context, refs, questions, tests, text, limited, tool)
 
 
+def tool_label(provider: str) -> str:
+    return TOOL_LABELS.get(provider, "Claude")
+
+
 def _intent(command: str) -> str:
     """자료에 넣는 명령: 의도를 알 만큼만 (첫 줄, MAX_COMMAND자). 트러블슈팅 항목에는 Ref.command의 원문을 쓴다."""
     lines = command.strip().splitlines() or [""]
@@ -577,7 +586,7 @@ def _intent(command: str) -> str:
 
 def _preceding_message(conn, turn, session: str, answer_label: dict[str, str], add, out: list[str],
                        tool: str = "Claude"):
-    """같은 세션에서 이 질문 바로 앞의 AI(Claude·Codex) 메시지: (근거 ID, 끝부분) | None.
+    """같은 세션에서 이 질문 바로 앞의 AI(Claude·Codex·Antigravity) 메시지: (근거 ID, 끝부분) | None.
 
     앞 턴이 범위 안이면 이미 넣은 AI 답변의 ID를 쓴다. 범위 밖이면(--since, --commit) 끝부분을 자료에 따로 넣는다.
     세션 첫 턴은 None이다 (다른 세션의 메시지는 맥락이 맞는다는 보장이 없어 쓰지 않는다).

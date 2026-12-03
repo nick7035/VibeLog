@@ -431,6 +431,8 @@ TASK_NAME = "VibeLogIngest"
 
 CODEX_HOOK_EVENTS = ("SessionStart", "UserPromptSubmit", "PostToolUse", "Stop", "SessionEnd")  # PRD 5장 Codex 열
 CODEX_TIMEOUTS = {"SessionEnd": 3}  # Codex는 SessionEnd Hook timeout을 3초로 제한한다
+AGY_HOOK_EVENTS = ("SessionStart", "PreInvocation", "PostToolUse", "Stop")  # PRD 5장 Antigravity CLI
+AGY_HOOK_NAME = "vibelog"  # agy hooks.json은 이름 붙은 Hook의 모음이다
 
 
 def claude_settings_path() -> Path:
@@ -439,6 +441,14 @@ def claude_settings_path() -> Path:
 
 def codex_hooks_path() -> Path:
     return Path.home() / ".codex" / "hooks.json"
+
+
+def agy_hooks_path() -> Path:
+    return Path.home() / ".gemini" / "config" / "hooks.json"
+
+
+def agy_installed() -> bool:
+    return (Path.home() / ".gemini" / "antigravity-cli").is_dir()
 
 
 def hook_script() -> Path:
@@ -461,6 +471,39 @@ def codex_hook_command(python: Path | None = None, script: Path | None = None) -
     """Codex는 Hook 명령을 PowerShell로 실행한다. 따옴표로 시작하면 파서 오류라 공백이 있으면 `& `를 앞에 붙인다."""
     command = f"{_arg(python or Path(sys.executable))} {_arg(script or hook_script())} --provider codex"
     return f"& {command}" if command.startswith('"') else command
+
+
+def agy_hook_command(python: Path | None = None, script: Path | None = None) -> str:
+    """agy는 Hook 명령을 `cmd /c`로 실행한다. 따옴표로 시작하면 cmd가 처음과 끝 따옴표를 떼므로 한 겹 더 감싼다."""
+    command = f"{_arg(python or Path(sys.executable))} {_arg(script or hook_script())} --provider agy"
+    return f'"{command}"' if command.startswith('"') else command
+
+
+def _agy_spec(command: str) -> dict:
+    handler = {"type": "command", "command": command, "timeout": HOOK_TIMEOUT}
+    return {event: [{"matcher": "*", "hooks": [handler]}] if event == "PostToolUse" else [handler]
+            for event in AGY_HOOK_EVENTS}
+
+
+def _agy_handlers(spec: dict, event: str) -> list[dict]:
+    entries = spec.get(event, []) if isinstance(spec, dict) else []
+    return [h for e in entries if isinstance(e, dict) for h in (e.get("hooks", []) if "matcher" in e else [e])]
+
+
+def _read_agy_hooks(path: Path) -> dict:
+    """agy hooks.json을 읽는다. 처음 건드릴 때 백업을 남긴다. 형식이 이상하면 아무것도 쓰지 않고 멈춘다."""
+    if not path.exists():
+        return {}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8") or "{}")
+    except json.JSONDecodeError as e:
+        _fail(f"{path}가 올바른 JSON이 아니라서 건드리지 않았습니다: {e}")
+    if not isinstance(data, dict):
+        _fail(f"{path}의 형식을 알 수 없어 건드리지 않았습니다.")
+    backup = path.with_name(path.name + ".vibelog-backup")
+    if not backup.exists():
+        shutil.copy2(path, backup)
+    return data
 
 
 def worker_command() -> str:
@@ -609,13 +652,16 @@ def _write_hooks_file(path: Path, data: dict, groups: dict[str, dict]) -> None:
 
 @app.command("install-hooks")
 def install_hooks(uninstall: bool = typer.Option(False, "--uninstall", help="VibeLog Hook과 워커 작업을 제거")) -> None:
-    """Claude Code Hook(~/.claude/settings.json), Codex Hook(~/.codex/hooks.json, Codex가 있을 때)과
-    워커(작업 스케줄러)를 등록한다."""
+    """Claude Code Hook(~/.claude/settings.json), Codex Hook(~/.codex/hooks.json, Codex가 있을 때),
+    Antigravity Hook(~/.gemini/config/hooks.json, agy가 있을 때)과 워커(작업 스케줄러)를 등록한다."""
     path = claude_settings_path()
     codex_path = codex_hooks_path()
     with_codex = codex_path.parent.is_dir()  # Codex를 안 쓰는 PC에는 폴더를 만들지 않는다
+    agy_path = agy_hooks_path()
+    with_agy = agy_installed()
     data = _read_hooks_file(path)
-    codex_data = _read_hooks_file(codex_path) if with_codex else {}  # 둘 다 읽은 뒤에 쓴다 (한쪽만 바뀌지 않게)
+    codex_data = _read_hooks_file(codex_path) if with_codex else {}  # 모두 읽은 뒤에 쓴다 (한쪽만 바뀌지 않게)
+    agy_data = _read_agy_hooks(agy_path) if with_agy else {}
 
     command = hook_command()
     groups: dict[str, dict] = {}
@@ -632,15 +678,27 @@ def install_hooks(uninstall: bool = typer.Option(False, "--uninstall", help="Vib
                                "timeout": CODEX_TIMEOUTS.get(event, HOOK_TIMEOUT)}]}
             for event in CODEX_HOOK_EVENTS})
 
+    agy_command = agy_hook_command()
+    if with_agy and not (uninstall and not agy_path.exists()):
+        agy_data.pop(AGY_HOOK_NAME, None)  # 다른 이름의 Hook(herdr 등)은 그대로 둔다
+        if not uninstall:
+            agy_data[AGY_HOOK_NAME] = _agy_spec(agy_command)
+        agy_path.parent.mkdir(parents=True, exist_ok=True)
+        _write_json_atomic(agy_path, agy_data)
+
     if uninstall:
         scheduler_remove()
-        typer.echo(f"VibeLog Hook과 워커 작업을 제거했습니다: {path}" + (f", {codex_path}" if with_codex else ""))
+        removed = [str(path)] + ([str(codex_path)] if with_codex else []) + ([str(agy_path)] if with_agy else [])
+        typer.echo(f"VibeLog Hook과 워커 작업을 제거했습니다: {', '.join(removed)}")
         return
     typer.echo(f"Hook 등록: {path} ({', '.join(HOOK_EVENTS)})")
     typer.echo(f"  명령: {command}")
     if with_codex:
         typer.echo(f"Codex Hook 등록: {codex_path} ({', '.join(CODEX_HOOK_EVENTS)})")
         typer.echo(f"  명령: {codex_command}")
+    if with_agy:
+        typer.echo(f"Antigravity Hook 등록: {agy_path} ({', '.join(AGY_HOOK_EVENTS)})")
+        typer.echo(f"  명령: {agy_command}")
     if scheduler_install(worker_command()):
         typer.echo(f"워커 등록: 작업 스케줄러 '{TASK_NAME}' (1분마다 스풀 처리, 지금 한 번 실행함)")
     else:
@@ -648,6 +706,8 @@ def install_hooks(uninstall: bool = typer.Option(False, "--uninstall", help="Vib
     typer.echo("실행 중인 Claude Code 세션은 다시 시작해야 Hook이 적용됩니다.")
     if with_codex:
         typer.echo("Codex는 다음에 열 때 Hook 신뢰(review hooks / trust all)를 승인해야 Hook이 실행됩니다.")
+    if with_agy:
+        typer.echo("실행 중인 agy 세션은 다시 시작해야 Hook이 적용됩니다.")
 
 
 # ---------- doctor ----------
@@ -698,6 +758,19 @@ def doctor() -> None:
             typer.echo(f"{bad} {codex_path}를 읽을 수 없습니다")
         mark = ok if codex_installed == len(CODEX_HOOK_EVENTS) else bad
         typer.echo(f"{mark} Codex Hook {codex_installed}/{len(CODEX_HOOK_EVENTS)} 이벤트 등록 ({codex_path})")
+    if agy_installed():
+        agy_path = agy_hooks_path()
+        agy_count = 0
+        try:
+            spec = json.loads(agy_path.read_text(encoding="utf-8")).get(AGY_HOOK_NAME, {}) if agy_path.exists() else {}
+            for event in AGY_HOOK_EVENTS:
+                mine = [h.get("command") for h in _agy_handlers(spec, event) if _is_ours(h)]
+                agy_count += bool(mine)
+                commands.update(c[1:-1] if c.startswith('""') else c for c in mine if c)
+        except (json.JSONDecodeError, AttributeError, OSError):
+            typer.echo(f"{bad} {agy_path}를 읽을 수 없습니다")
+        mark = ok if agy_count == len(AGY_HOOK_EVENTS) else bad
+        typer.echo(f"{mark} Antigravity Hook {agy_count}/{len(AGY_HOOK_EVENTS)} 이벤트 등록 ({agy_path})")
     # 어떤 Python으로 등록됐든(저장소 .venv, uv tool) 실행 파일과 hook.py가 실제로 있으면 된다
     for command in sorted(c for c in commands if c):
         missing = [p for p in shlex.split(command)[:2] if not Path(p).is_file()]
@@ -710,7 +783,8 @@ def doctor() -> None:
     typer.echo(f"{ok if status else bad} 워커 작업 '{TASK_NAME}': {status or '등록 안 됨'}")
 
     # 스풀: 워커는 1분마다 비우므로 3분 넘게 남은 파일이 있으면 워커가 멈춘 것
-    pending = sorted(_dir_files(home / "spool" / "claude") + _dir_files(home / "spool" / "codex"),
+    pending = sorted(_dir_files(home / "spool" / "claude") + _dir_files(home / "spool" / "codex")
+                     + _dir_files(home / "spool" / "agy"),
                      key=lambda p: p.stat().st_mtime)
     age = (time.time() - pending[0].stat().st_mtime) if pending else 0
     oldest = f", 가장 오래된 것 {age / 60:.0f}분 전" if pending else ""

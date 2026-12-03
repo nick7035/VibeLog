@@ -1,6 +1,16 @@
-# VibeLog PRD v1.10 (1인 개발판)
+# VibeLog PRD v1.11 (1인 개발판)
 
-Dec 2, 2026 · @지욱
+Dec 3, 2026 · @지욱
+
+## v1.10 대비 변경 요약 (v1.11)
+
+Antigravity CLI(`agy`)를 세 번째 수집 도구로 추가합니다(P1). 2026-12-03 agy 1.5.22 실사용 샘플(`tests/fixtures/agy/`)로 Hook 6종이 모두 오고, stdout을 비워도 agy가 멈추지 않으며, Hook 입력의 `toolCall.args`에 파일 수정 전후 내용과 명령 결과(`result`)가 들어 있음을 확인했습니다. 조사 기록은 `docs/agy-research.md`입니다.
+
+| 항목 | v1.10 | v1.11 | 이유 |
+| --- | --- | --- | --- |
+| 수집 도구 | Claude Code, Codex CLI | + Antigravity CLI (`hook.py --provider agy`, `~/.gemini/config/hooks.json`) | 실제로 쓰는 도구 |
+| agy 근거 수준 | 없음 | edit\_file·write\_file 변경은 Observed, 명령으로 바뀐 파일은 Correlated | 수정 전후 문자열이 Hook에 남음 (Claude Edit/Write와 같은 규칙) |
+| Notion Tool 속성 | Claude/Codex | Claude/Codex/Antigravity | |
 
 ## v1.9 대비 변경 요약 (v1.10)
 
@@ -161,6 +171,7 @@ MVP는 "Claude Code 세션 하나가 근거 있는 Notion 노트 하나가 되�
 | P0 | Notion에 Draft로 게시, Notion에서 승인 | 중복 없는 upsert, 재시도 큐 |
 | P0 | 수집 일시정지, 제외 경로, 비밀정보 마스킹 | 보안은 나중으로 미루지 않음 |
 | P1 | Codex CLI 수집 (Git diff 중심) | Claude 파이프라인이 안정된 뒤 |
+| P1 | Antigravity CLI(agy) 수집 | 5장 Antigravity CLI (v1.11) |
 | P1 | Troubleshooting DB, 오류 원인 추적 | 실패한 명령이 근거 (7장, 9장) |
 | P1 | 트러블슈팅 검색 `vibelog search` | 로컬 DB만 읽음 (9장) |
 | P1 | 주간 회고 `vibelog week` | 로컬 DB만 읽음 (2장) |
@@ -200,6 +211,28 @@ CLI Hook (Claude Code·Codex) → hook.py (마스킹·Git 스냅샷) → spool/*
 | 명령 실행 근거 | PostToolUse Bash (테스트 로그 포함) | PostToolUse Bash. 단, 실패 이벤트가 없고 PostToolUse에 종료 코드가 없음(0.166.0에서는 실패 시 `tool_response`가 `""`, 0.167.0에서는 실패 출력이 그대로 들어옴). 종료 코드는 `transcript_path` JSONL의 `item.type: "CommandExecution"` 항목의 `exit_code`·`status`에서 읽고, 그 `id`가 Hook의 `tool_use_id`와 같음. 워커가 ingest 때 읽어 `events.exit_code`에 넣고, 못 읽으면 결과를 모르는 명령으로 보고 테스트 로그로 세지 않음 |
 | AI 답변 | Stop의 `last_assistant_message` (설치 버전에서 확인 필요), 없으면 `transcript_path`의 JSONL에서 마지막 assistant 메시지 | Stop의 `last_assistant_message` |
 | 근거 수준 | 높음 (Observed) | apply\_patch 변경은 Observed, 셸 명령 변경은 Correlated |
+
+**Antigravity CLI (agy, P1, v1.11)** (agy 1.5.22 샘플(2026-12-03) `tests/fixtures/agy/`에서 확인. 공식 문서는 agy에 내장된 `builtin/skills/agy-customizations/docs/hooks.md`)
+
+| 항목 | Antigravity CLI |
+| --- | --- |
+| 설정 파일 | `~/.gemini/config/hooks.json`의 이름 붙은 Hook `"vibelog"`. 다른 이름의 Hook(예: herdr)은 그대로 둠. `~/.gemini/antigravity-cli`가 있을 때만 등록 |
+| 사용 이벤트 | SessionStart, PreInvocation, PostToolUse(`matcher: "*"`), Stop. PreToolUse·PostInvocation은 쓰지 않음 (Hook이 동기로 실행돼 그만큼 agy가 멈춤). SessionEnd가 없어 세션 종료는 2시간 규칙으로만 닫음 |
+| Hook 입력 | camelCase. `conversationId`, `cwd`, `transcriptPath`, `lastUserInput`, `hookEventName`. hook.py가 마스킹 전에 Claude 형식으로 바꿔 스풀에 씀 (아래) |
+| 턴 식별 | 턴 id가 없음. PreInvocation은 모델 호출마다 오고, 사용자 메시지 뒤 첫 호출만 `invocationNum: 0`. 이것을 UserPromptSubmit으로 보고 `prompt_id = "step-<initialNumSteps>"`로 새 턴을 만듦. `invocationNum`이 0이 아닌 PreInvocation은 hook.py가 바로 버림. PostToolUse·Stop은 세션의 마지막 턴에 붙임 |
+| 파일 수정 근거 | PostToolUse `toolCall.args`: edit\_file(`Path`, `Target`, `Replacement`) → Edit, write\_file(`Path`, `Content`) → Write. write\_file의 `result`가 `Created file.`이면 새 파일 |
+| 명령 실행 근거 | run\_command(`CommandLine`) → Bash. 실패해도 `error`는 비어 있고 종료 코드는 `result`의 `Command exited with code N.`에만 있음. 워커가 읽어 `events.exit_code`에 넣고, 없으면(백그라운드로 넘어간 명령 등) 결과를 모르는 명령으로 봄. `error`가 비어 있지 않은 도구 실행은 PostToolUseFailure |
+| AI 답변 | Stop 입력에 없음. hook.py가 Stop 때 `transcriptPath`(`transcript_full.jsonl`)의 마지막 1MB에서 마지막 USER\_INPUT 뒤의 마지막 PLANNER\_RESPONSE `content`를 읽어 `last_assistant_message`로 넣음 (다른 줄은 저장하지 않음) |
+| 근거 수준 | edit\_file·write\_file 변경은 Observed, 명령으로 바뀐 파일은 Correlated |
+
+**hook.py의 agy 변환** (`--provider agy`): `conversationId` → `session_id`, `toolCall.name` → `tool_name`(edit\_file → Edit, write\_file → Write, run\_command → Bash, read\_file → Read, 나머지는 그대로), `toolCall.args` → `tool_input`(`Path` → `file_path`, `Target`/`Replacement` → `old_string`/`new_string`, `Content` → `content`, `CommandLine` → `command`, 나머지 키는 그대로), `toolCall.id` → `tool_use_id`, `result` → `tool_response`. 변환한 원래 키(`toolCall`, `result`, `lastUserInput`)는 빼고, 나머지 agy 필드는 그대로 둡니다. 그 뒤 제외 경로·마스킹·스냅샷은 Claude와 같습니다.
+
+**agy 주의사항**
+
+- Hook 명령은 `cmd /c`로 실행되고, 작업 디렉터리는 hooks.json이 있는 폴더입니다. 공백 없는 경로는 따옴표 없이 씁니다.
+- 문서상 Hook 출력은 stdout JSON이지만 비워도 진행됩니다(2026-12-03 확인). 그래서 Hook 스크립트 규칙 5(stdout 없음)는 agy에도 그대로입니다.
+- 워크스페이스 `.agents/hooks.json`은 폴더 신뢰를 받아야 로드됩니다. VibeLog는 사용자 전체 hooks.json에 등록합니다.
+- run\_command는 PowerShell을 거쳐 실행되는 것으로 보입니다. 샘플에서 `sys.exit(3)`이 `code 1`로 남았습니다. VibeLog는 agy가 남긴 값을 그대로 씁니다.
 
 **Codex 주의사항** (codex-cli 0.166.0 M0 샘플, 0.167.0 재수집 샘플(2026-11-09) `tests/fixtures/codex/`에서 확인. transcript는 `item_completed`·`task_started`·`task_complete` 줄만 남긴 `transcript_*.jsonl`)
 
@@ -315,7 +348,7 @@ SQLite 파일 하나(`%LOCALAPPDATA%\VibeLog\vibelog.db`)가 원본이고 Notion
 | projects | id, root\_path, repo\_fingerprint, name, capture\_enabled, snapshot\_enabled | root\_path UNIQUE, repo\_fingerprint 인덱스 |
 | sessions | id, project\_id, provider, external\_session\_id, started\_at, ended\_at, status | (provider, external\_session\_id) UNIQUE |
 | turns | id, session\_id, ordinal, external\_turn\_id, prompt\_text, assistant\_text, tree\_before, tree\_after, status | (session\_id, ordinal) UNIQUE |
-| events | id, session\_id, turn\_id, event\_name, tool\_name, payload\_json, source\_fingerprint, received\_at, exit\_code | source\_fingerprint UNIQUE. exit\_code는 Codex 명령 종료 코드(transcript에서 읽음, 모르면 NULL) |
+| events | id, session\_id, turn\_id, event\_name, tool\_name, payload\_json, source\_fingerprint, received\_at, exit\_code | source\_fingerprint UNIQUE. exit\_code는 Codex(transcript)·agy(`result` 문구)에서 읽은 명령 종료 코드, 모르면 NULL |
 | file\_changes | id, turn\_id, path, change\_type, patch, attribution(observed/correlated/uncertain/user) |  |
 | notes | id, project\_id, scope\_json, body\_json, title(Notion에서 고친 제목, NULL이면 AI 제목), status(pending/draft/published), archived(0/1), notion\_page\_id, content\_hash, created\_at | notion\_page\_id UNIQUE |
 | note\_evidence | note\_id, ref\_id, ref\_type(event/file\_change), claim |  |
@@ -343,7 +376,7 @@ Notion은 검토 화면입니다. 노트는 Draft로 올라가고, 내가 Notion
 | DB | 속성 |
 | --- | --- |
 | Projects | Name(title), Language(multi\_select), Last Note(date) |
-| Dev Notes | Title(title), Project(relation), Tool(select: Claude/Codex), Status(select: Draft/Published/Archived), Verification(select: 실행/미실행/실패), Created(date), VibeLog ID(rich\_text) |
+| Dev Notes | Title(title), Project(relation), Tool(select: Claude/Codex/Antigravity), Status(select: Draft/Published/Archived), Verification(select: 실행/미실행/실패), Created(date), VibeLog ID(rich\_text) |
 
 | Troubleshooting (P1) | Title(title), Project(relation), Dev Note(relation), Status(select: 해결/미해결), Created(date), VibeLog ID(rich\_text) |
 
@@ -409,6 +442,7 @@ P1 Codex                                    [- - - -]  (MVP 이후)
 | P1 트러블슈팅 검색 | `vibelog search` | 실사용 DB에서 지난 오류 메시지로 항목을 찾아 원인·해결을 봄 |
 | P1 주간 회고 | `vibelog week` | 실제 주간 회고 한 번을 `vibelog week` 화면으로 진행함 |
 | P1 Troubleshooting | 노트 스키마 `troubleshooting[]`, troubleshooting 테이블, Notion Troubleshooting DB | 실사용 세션의 실패 명령이 Troubleshooting 페이지로 게시되고, 증상·원인·해결이 근거와 함께 남음 |
+| P1 Antigravity 수집 | `hook.py --provider agy` 변환, `providers/agy.py`, install-hooks·doctor | 실사용 agy 세션이 "도구 Antigravity" 노트로 나오고, edit\_file로 고친 파일이 Observed |
 
 한 단계가 계획보다 1주 넘게 밀리면 일정을 미루지 않고 그 단계의 범위를 줄입니다. 예를 들어 M4가 밀리면 DB 자동 생성을 빼고 Notion에서 수동으로 만듭니다.
 
@@ -464,6 +498,12 @@ P1 Codex                                    [- - - -]  (MVP 이후)
 - [x] 같은 파일을 여러 턴에서 고치면 자료의 변경 파일 표에 한 줄로 합쳐지고, diff가 60KB를 넘으면 큰 파일 3개만 전문이 들어간다. (v1.10)
 - [x] 자료가 300KB를 넘으면 `claude -p`를 부르지 않고, 새 노트 행을 남기지 않으며, 기존 노트는 바꾸지 않는다. `--allow-large`면 만든다. (v1.10)
 - [x] (P1) `vibelog sessions`는 마지막 활동 시각으로 보여주고 정렬한다. 오래전에 시작한 세션을 이어서 작업하면 맨 위에 오늘 날짜로 나온다.
+- [x] (P1) agy Hook 입력이 Claude 형식으로 스풀에 쓰이고, stdout은 비어 있으며, `invocationNum`이 0이 아닌 PreInvocation은 버려진다. (v1.11)
+- [x] (P1) agy 세션은 사용자 메시지마다 턴 하나가 되고, 도구 실행·Stop이 그 턴에 붙으며, 같은 이벤트를 3번 넣어도 1건이다. 답변은 transcript의 마지막 응답이다. (v1.11)
+- [x] (P1) agy edit\_file·write\_file로 바뀐 파일은 Observed, 명령으로 바뀐 파일은 Correlated다. (v1.11)
+- [x] (P1) agy 명령의 종료 코드는 `result`에서 읽고, 0이 아니면 실패다. 종료 코드를 모르면 테스트 로그로 세지 않는다. (v1.11)
+- [x] (P1) agy 세션 노트와 Notion Tool 속성은 "Antigravity"다. (v1.11)
+- [x] (P1) `install-hooks`는 `~/.gemini/antigravity-cli`가 있으면 `~/.gemini/config/hooks.json`에 `"vibelog"` Hook을 넣고 다른 Hook은 그대로 둔다. `--uninstall`은 `"vibelog"`만 뺀다. `doctor`가 등록 상태를 보여준다. (v1.11)
 
 ## 13. 저장소 구조
 
@@ -480,6 +520,7 @@ vibelog/
     providers/
       claude.py      # Claude Code 이벤트 정규화
       codex.py       # Codex 이벤트 정규화 (P1)
+      agy.py         # Antigravity CLI 이벤트 정규화 (P1, v1.11)
     note.py          # 자료 모으기 → claude -p → 검사
     schema.py        # Pydantic 노트 스키마
     notion.py        # upsert, 재시도, 상태 가져오기
@@ -492,6 +533,7 @@ vibelog/
   tests/
     fixtures/claude/ # 실제 Hook에서 저장한 입력 샘플
     fixtures/codex/
+    fixtures/agy/
   docs/PRD.md
 ```
 

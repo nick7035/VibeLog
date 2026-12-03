@@ -5,8 +5,8 @@
 규칙:
 - 스풀 파일은 파일명(ULID = 수집 순서) 순으로 처리한다. 시간 필드로 정렬하지 않는다.
 - source_fingerprint = SHA-256(provider, session_id, event_name, turn 식별자, canonical JSON). 이미 있으면 건너뛴다.
-- provider별 정규화는 providers/ (claude: prompt_id, codex: turn_id를 턴 식별자로). Codex 명령 종료 코드는
-  정규화 단계에서 transcript로 읽어 events.exit_code에 넣는다.
+- provider별 정규화는 providers/ (claude: prompt_id, codex: turn_id를 턴 식별자로, agy는 턴 id가 없어 마지막 턴에 붙임).
+  Codex(transcript)·agy(tool_response) 명령 종료 코드는 정규화 단계에서 읽어 events.exit_code에 넣는다.
 - UserPromptSubmit마다 새 턴(ordinal = 세션의 마지막 번호 + 1). Stop은 턴 완료, SessionEnd는 세션 종료.
   단, 같은 prompt_id의 UserPromptSubmit(작업 중 보낸 메시지)과 `<task-notification>` 알림은 새 턴이 아니다 (_turn 참고).
 - 종료된 세션에 이벤트가 다시 오면 같은 세션을 다시 연다 (status=active, ended_at 비움).
@@ -39,9 +39,9 @@ from pathlib import Path
 
 from vibelog import db, snapshot
 from vibelog import hook as redact  # 제외 경로·마스킹 규칙은 Hook과 같은 것을 쓴다
-from vibelog.providers import claude, codex
+from vibelog.providers import agy, claude, codex
 
-PROVIDERS = {"claude": claude.normalize, "codex": codex.normalize}
+PROVIDERS = {"claude": claude.normalize, "codex": codex.normalize, "agy": agy.normalize}
 IDLE_END = timedelta(hours=2)
 PAYLOAD_DAYS = 90       # PRD 8장 보존 기간
 NOTE_TMP_DAYS = 30
@@ -211,9 +211,10 @@ def _turn(conn, session_id: str, ev) -> tuple[str | None, bool]:
         )
         return turn_id, True
 
-    if existing is None and ev.turn_key and ev.event_name not in SESSION_EVENTS:
+    if existing is None and (ev.turn_key or ev.follows_latest_turn) and ev.event_name not in SESSION_EVENTS:
         # 작업 중 메시지 뒤에는 UserPromptSubmit 없이 새 prompt_id로 온다 → 진행 중인 마지막 턴에 붙인다.
         # 이 이벤트의 external_turn_id가 남으므로, 같은 prompt_id로 나중에 오는 이벤트도 _find_turn이 이 턴을 찾는다.
+        # agy는 턴 id가 아예 없어 도구 실행·Stop을 늘 마지막 턴에 붙인다 (follows_latest_turn).
         existing = conn.execute(
             "SELECT * FROM turns WHERE session_id = ? ORDER BY ordinal DESC LIMIT 1", (session_id,)
         ).fetchone()

@@ -26,6 +26,7 @@ Claude Code·Codex CLI 작업을 Hook으로 수집해, **실제 코드 변경을
 | M4 | Notion 게시·동기화 | 완료 (2026-11-06) |
 | M5 | 안정화: 마스킹 강화, 중단·재부팅 복구, 보존 기간, `forget`·`export`·`move` | 완료 (2026-11-09) |
 | P1 | Codex CLI 수집 (turn_id, transcript 종료 코드, apply_patch는 Observed·셸 변경은 Correlated) | 완료 (2026-11-09) |
+| P1 | Antigravity CLI(agy) 수집 (edit_file·write_file은 Observed, 명령 변경은 Correlated) | 완료 (2026-12-03) |
 | P1 | Troubleshooting: 실패한 명령 → 증상·원인·해결, Notion Troubleshooting DB | 완료 (2026-11-16) |
 | P1 | 트러블슈팅 검색 `vibelog search` | 완료 (2026-11-16) |
 | P1 | 주간 회고 `vibelog week`, 보관한 노트 반영 | 완료 (2026-11-16) |
@@ -52,7 +53,7 @@ SQLite → vibelog note (claude -p) → Notion Draft → 내가 승인(Published
 
 ```powershell
 uv tool install -e .          # vibelog 명령 설치
-vibelog install-hooks         # Claude Code·Codex Hook + 워커(작업 스케줄러) 등록
+vibelog install-hooks         # Claude Code·Codex·agy Hook + 워커(작업 스케줄러) 등록
 vibelog add C:\path\to\repo   # 수집할 프로젝트 등록 (미등록 폴더는 수집 안 함)
 vibelog doctor                # Hook·워커·스풀·오류·Notion 연결 상태
 
@@ -107,7 +108,7 @@ docs/PRD.md                 요구사항 (기준 문서)
 migrations/                 001 수집, 002 턴 키, 003 파일 변경, 004 노트, 005 Notion, 006 종료 코드, 007 Troubleshooting, 008 보관
 src/vibelog/hook.py         Hook 진입점: stdin → 등록 확인 → 마스킹 → 스풀 (표준 라이브러리만)
 src/vibelog/ingest.py       스풀 → SQLite, 중복 제거, 세션·턴 조립, 변경 귀속
-src/vibelog/providers/      Claude·Codex 이벤트 정규화 (Codex 종료 코드는 transcript에서 읽음)
+src/vibelog/providers/      Claude·Codex·agy 이벤트 정규화 (Codex 종료 코드는 transcript, agy는 result 문구에서 읽음)
 src/vibelog/db.py           연결, 마이그레이션, Hook용 projects.json
 src/vibelog/snapshot.py     임시 인덱스 Git 스냅샷, 트리 비교
 src/vibelog/note.py         자료 모으기 → claude -p → 근거 검사 → DB·Markdown

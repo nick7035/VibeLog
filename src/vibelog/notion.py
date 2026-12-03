@@ -217,7 +217,7 @@ def _notes_schema(projects_source: str) -> dict:
     return {
         "Title": {"type": "title", "title": {}},
         "Project": {"type": "relation", "relation": {"data_source_id": projects_source, "single_property": {}}},
-        "Tool": {"type": "select", "select": _options("Claude", "Codex")},
+        "Tool": {"type": "select", "select": _options("Claude", "Codex", "Antigravity")},
         "Status": {"type": "select", "select": _options("Draft", "Published", "Archived")},
         "Verification": {"type": "select", "select": _options("실행", "미실행", "실패")},
         "Created": {"type": "date", "date": {}},

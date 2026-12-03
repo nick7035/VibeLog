@@ -1,6 +1,6 @@
 """VibeLog Hook 진입점: stdin JSON → 등록 확인 → 마스킹 → 스풀 (PRD 5장).
 
-사용법: python hook.py [--provider claude|codex]   (기본 claude)
+사용법: python hook.py [--provider claude|codex|agy]   (기본 claude)
 
 규칙 (CLAUDE.md 절대 규칙):
 - 표준 라이브러리만 import한다. 패키지 내부 모듈도 import하지 않는다 (스크립트로 직접 실행됨).
@@ -17,6 +17,8 @@
      "received_at": "<UTC ISO8601>", "payload": {<마스킹된 Hook 입력>},
      "snapshot": {"tree": "<sha>", "ms": n} | {"skipped": "not_git" | "disabled" | "timeout" | "error", ...}}
 
+agy(Antigravity CLI)의 입력은 마스킹 전에 Claude 형식으로 바꾼다 (from_agy, PRD 5장 "Antigravity CLI").
+
 `snapshot`은 UserPromptSubmit·Stop에만 있다 (PRD 5장 규칙 4). payload 밖에 두어 중복 제거 지문에 영향을 주지 않는다.
 스냅샷 코드는 같은 폴더의 snapshot.py(표준 라이브러리만 사용)를 그 두 이벤트에서만 import한다.
 """
@@ -31,7 +33,7 @@ import sys
 import time
 
 MAX_FIELD_CHARS = 1_000_000  # "1MB를 넘는 필드는 잘라낸다" (문자 수 기준)
-PROVIDERS = ("claude", "codex")
+PROVIDERS = ("claude", "codex", "agy")
 REDACTED = "[REDACTED]"
 EXCLUDED = "[EXCLUDED]"
 SNAPSHOT_EVENTS = ("UserPromptSubmit", "Stop")  # snapshot.SNAPSHOT_EVENTS와 같게 둔다 (다른 이벤트에서는 import하지 않으려고)
@@ -284,6 +286,88 @@ def mask_payload(payload):
     return {k: (v if k in STRUCTURAL_KEYS else mask(v, k)) for k, v in payload.items()}
 
 
+# ---------- agy(Antigravity CLI) 입력 변환 ----------
+
+AGY_TOOLS = {"edit_file": "Edit", "write_file": "Write", "run_command": "Bash", "read_file": "Read"}
+AGY_ARGS = {"Path": "file_path", "Target": "old_string", "Replacement": "new_string",
+            "Content": "content", "CommandLine": "command"}
+AGY_TAIL_BYTES = 1_000_000  # Stop 때 transcript에서 읽는 끝부분 (긴 대화에서도 Hook 시간을 일정하게)
+
+
+def from_agy(payload):
+    """agy Hook 입력(camelCase)을 Claude 형식으로 바꾼다. 버릴 이벤트면 None.
+
+    - PreInvocation은 모델 호출마다 온다. 사용자 메시지 뒤 첫 호출(invocationNum 0)만 UserPromptSubmit으로 쓴다.
+    - 턴 id가 없어 UserPromptSubmit에 prompt_id("step-<initialNumSteps>")를 붙인다. initialNumSteps는 그 턴 USER_INPUT
+      단계 번호 + 1이므로, Stop은 transcript의 마지막 USER_INPUT으로 같은 prompt_id를 만든다 (Stop 입력에는 턴을 구별할
+      값이 없어, 이것이 없으면 내용이 같은 두 턴의 Stop이 중복 제거된다). 도구 실행은 ingest가 마지막 턴에 붙인다.
+    - 실패해도 `error`가 비는 run_command는 PostToolUse로 두고, 종료 코드는 ingest가 tool_response에서 읽는다.
+    """
+    event = payload.get("hookEventName")
+    out = {k: v for k, v in payload.items()
+           if k not in ("conversationId", "hookEventName", "transcriptPath", "lastUserInput", "toolCall", "result")}
+    out["session_id"] = payload.get("conversationId")
+    out["transcript_path"] = payload.get("transcriptPath")
+    if event == "PreInvocation":
+        if payload.get("invocationNum") != 0:
+            return None
+        event = "UserPromptSubmit"
+        out["prompt"] = payload.get("lastUserInput")
+        out["prompt_id"] = f"step-{payload.get('initialNumSteps')}"
+    elif event == "PostToolUse":
+        call = payload.get("toolCall") if isinstance(payload.get("toolCall"), dict) else {}
+        name = call.get("name")
+        args = call.get("args") if isinstance(call.get("args"), dict) else {}
+        out["tool_name"] = AGY_TOOLS.get(name, name)
+        out["tool_input"] = {AGY_ARGS.get(k, k): v for k, v in args.items()}
+        out["tool_use_id"] = call.get("id")
+        result = payload.get("result")
+        if name == "write_file":  # Claude Write처럼 새 파일인지 남긴다 (ingest._edit_files)
+            created = isinstance(result, str) and "Created file." in result
+            out["tool_response"] = {"type": "create" if created else "update", "content": result}
+        else:
+            out["tool_response"] = result
+        if payload.get("error"):
+            event = "PostToolUseFailure"
+    elif event == "Stop":
+        user_step, answer = agy_last_turn(payload.get("transcriptPath"))
+        if user_step is not None:
+            out["prompt_id"] = f"step-{user_step + 1}"
+        if answer:
+            out["last_assistant_message"] = answer
+    out["hook_event_name"] = event
+    return out
+
+
+def agy_last_turn(path):
+    """transcript 끝부분에서 (마지막 USER_INPUT의 step_index, 그 뒤의 마지막 모델 응답 content). 못 읽으면 None."""
+    if not isinstance(path, str) or not path:
+        return None, None
+    try:
+        with open(path, "rb") as f:
+            f.seek(0, os.SEEK_END)
+            size = f.tell()
+            f.seek(max(0, size - AGY_TAIL_BYTES))
+            data = f.read()
+    except OSError:
+        return None, None
+    user_step = answer = None
+    for line in data.split(b"\n"):
+        try:
+            step = json.loads(line.decode("utf-8"))
+        except (ValueError, UnicodeDecodeError):
+            continue  # 잘린 첫 줄, 쓰이는 중인 마지막 줄
+        if not isinstance(step, dict):
+            continue
+        if step.get("type") == "USER_INPUT":
+            index = step.get("step_index")
+            user_step = index if isinstance(index, int) and not isinstance(index, bool) else None
+            answer = None
+        elif step.get("type") == "PLANNER_RESPONSE" and isinstance(step.get("content"), str) and step["content"]:
+            answer = step["content"]
+    return user_step, answer
+
+
 # ---------- 스풀 ----------
 
 def atomic_write(directory, name, text):
@@ -311,6 +395,10 @@ def main(argv, raw):
     payload = json.loads(raw.decode("utf-8"))
     if not isinstance(payload, dict):
         raise ValueError(f"Hook 입력이 객체가 아님: {type(payload).__name__}")
+    if provider == "agy":
+        payload = from_agy(payload)
+        if payload is None:
+            return
     cwd = payload.get("cwd")
     if not isinstance(cwd, str) or not cwd:
         raise ValueError("Hook 입력에 cwd가 없음")

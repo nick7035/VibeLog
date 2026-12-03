@@ -19,7 +19,7 @@
 
 ## 1. VibeLog가 하는 일
 
-Claude Code·Codex CLI로 작업하면 Hook이 질문, 도구 호출, 코드 변경을 내 PC에 기록한다.
+Claude Code·Codex CLI·Antigravity CLI(agy)로 작업하면 Hook이 질문, 도구 호출, 코드 변경을 내 PC에 기록한다.
 내가 `vibelog note`를 실행하면 그 기록을 근거로 개발 노트를 만들어 Notion에 Draft로 올린다.
 
 ```text
@@ -45,6 +45,7 @@ SQLite → vibelog note (claude -p) → Notion Draft → 내가 Published로 승
 | Git | 코드 변경 근거(턴별 diff) | 필수에 가까움. Git이 아닌 폴더도 등록되지만 코드 근거가 제한된다 |
 | Claude Code (`claude` 명령) | 수집 대상이자 노트 생성기(`claude -p`) | 필수. 데스크톱 앱(로컬 세션)에서 한 작업도 수집되지만, 노트 생성은 터미널의 `claude` 명령이 필요하다. `where.exe claude`로 경로가 안 나오면 Claude Code CLI를 설치하고 한 번 로그인한다 |
 | Codex CLI | 수집 대상 | 선택 (`~/.codex` 폴더가 있으면 자동으로 함께 등록) |
+| Antigravity CLI (`agy`) | 수집 대상 | 선택 (`~/.gemini/antigravity-cli` 폴더가 있으면 `~/.gemini/config/hooks.json`에 자동으로 함께 등록. 다른 Hook은 그대로 둔다) |
 | Notion 계정 + integration | 노트 게시·승인 | 선택 (없으면 로컬 Markdown만 생성) |
 
 ## 3. 설치
@@ -82,6 +83,7 @@ vibelog doctor
 
 - **실행 중인 Claude Code 세션을 다시 시작한다.** 그래야 Hook이 적용된다.
 - **Codex는 다음에 열 때 Hook 신뢰(review hooks / trust all)를 승인한다.** 승인 전에는 Hook이 실행되지 않는다.
+- **실행 중인 agy 세션도 다시 시작한다.**
 - `vibelog doctor`의 모든 줄이 `[OK]`인지 확인한다.
 
 > 스마트 앱 컨트롤이 `vibelog.exe`를 막으면 모든 명령을 `python -m vibelog <명령>`으로 실행한다.
@@ -107,7 +109,7 @@ vibelog notion-setup https://www.notion.so/내-허브-페이지-URL
 | DB | 내용 | 주요 속성 |
 | --- | --- | --- |
 | Projects | 프로젝트 목록 | Name, Language, Last Note |
-| Dev Notes | 개발 노트 | Title, Project, Tool(Claude/Codex), Status(Draft/Published/Archived), Verification(실행/미실행/실패), Created |
+| Dev Notes | 개발 노트 | Title, Project, Tool(Claude/Codex/Antigravity), Status(Draft/Published/Archived), Verification(실행/미실행/실패), Created |
 | Troubleshooting | 실패한 명령에서 나온 오류 기록 | Title, Project, Dev Note, Status(해결 여부), Created |
 
 토큰을 바꿀 때는 `vibelog notion-setup <허브 URL> --new-token`.
@@ -116,7 +118,7 @@ vibelog notion-setup https://www.notion.so/내-허브-페이지-URL
 
 ### 5.1 평소: 아무것도 하지 않는다
 
-등록한 프로젝트에서 Claude Code나 Codex로 작업하면 수집은 알아서 된다.
+등록한 프로젝트에서 Claude Code, Codex, agy로 작업하면 수집은 알아서 된다.
 
 ### 5.2 작업이 끝나면: 노트 만들기
 
@@ -154,7 +156,7 @@ Published 노트는 `vibelog note`가 다시 만들지 않는다. 굳이 다시 
 - 노트에 근거 ID는 보이지 않는다. 표시가 없는 주장은 실제 이벤트·파일 변경에 연결된 것이다 (연결은 로컬 DB에 남는다).
 - 근거가 없는 주장은 **"추론"**으로 표시된다.
 - 테스트 로그가 없으면 검증은 **"미실행"**이다. VibeLog는 검증 성공을 지어내지 않는다.
-- 근거 수준: Claude의 편집과 Codex의 `apply_patch`는 **Observed**(직접 관찰), Codex 셸 명령으로 생긴 변경은 **Correlated**(시점으로 연결).
+- 근거 수준: Claude의 편집, Codex의 `apply_patch`, agy의 `edit_file`·`write_file`은 **Observed**(직접 관찰), Codex·agy 명령으로 생긴 변경은 **Correlated**(시점으로 연결).
 
 ### 5.5 예전에 겪은 오류 찾기
 
@@ -199,7 +201,7 @@ vibelog week    # 이번 주 (지난 주는 --last)
 
 ### `vibelog install-hooks`
 
-Claude Code Hook, Codex Hook(Codex가 있을 때), 워커 작업을 등록한다. 여러 번 실행해도 중복 등록되지 않는다.
+Claude Code Hook, Codex Hook(Codex가 있을 때), Antigravity Hook(agy가 있을 때), 워커 작업을 등록한다. 여러 번 실행해도 중복 등록되지 않는다.
 
 | 옵션 | 설명 |
 | --- | --- |
@@ -240,6 +242,7 @@ vibelog resume C:\path\to\repo
 | --- | --- |
 | Hook N/6 이벤트 등록 | Claude Code Hook 등록 상태 |
 | Codex Hook N/5 이벤트 등록 | Codex Hook 등록 상태 (`~/.codex`가 있을 때만) |
+| Antigravity Hook N/4 이벤트 등록 | agy Hook 등록 상태 (`~/.gemini/antigravity-cli`가 있을 때만) |
 | 워커 작업 'VibeLogIngest' | 작업 스케줄러 상태 (준비/실행 중이면 정상) |
 | 스풀 대기 | 아직 DB로 옮기지 않은 이벤트. 3분 넘게 남아 있으면 워커가 멈춘 것 |
 | 마지막 Hook / ingest 오류 | 최근 오류 한 줄 |
@@ -404,6 +407,7 @@ Status를 Draft나 Published로 되돌리거나 휴지통에서 복원하면 다
 | `vibelog.exe`가 차단된다 | 스마트 앱 컨트롤. `python -m vibelog <명령>`으로 실행 |
 | 세션이 수집되지 않는다 | `vibelog doctor` → 프로젝트 등록 여부, "버려진 미등록 폴더" 목록 확인 → `vibelog add <경로>`. 등록 후 Claude Code 세션을 다시 시작 |
 | Codex 세션만 수집되지 않는다 | Codex에서 Hook 신뢰를 승인했는지 확인. `doctor`의 Codex Hook 줄이 5/5인지 확인 |
+| agy 세션만 수집되지 않는다 | `doctor`의 Antigravity Hook 줄이 4/4인지 확인. agy를 다시 시작. agy 로그(`~/.gemini/antigravity-cli/log/`)에 `loaded N named hooks`가 찍히는지 확인 |
 | `[!!] Hook N/6` 또는 "Hook 명령의 파일이 없습니다" | `vibelog install-hooks` 다시 실행 |
 | `[!!] 워커 작업: 등록 안 됨` | `vibelog install-hooks` 다시 실행. 워커가 없어도 이벤트는 스풀에 쌓이고, `note`·`sync`·`forget`·`export`가 시작할 때 처리한다. 수동 처리는 `python -m vibelog.ingest` |
 | `[!!] 스풀 대기`가 3분 넘게 남는다 | 워커가 멈춤. 작업 스케줄러에서 `VibeLogIngest` 확인, `logs\ingest.log` 확인 |

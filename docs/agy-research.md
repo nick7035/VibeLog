@@ -1,6 +1,6 @@
 # agy(Antigravity CLI) 수집 가능성 조사
 
-2026-11-29 조사. 구현 전 메모이며, PRD에는 아직 반영되지 않았다.
+2026-11-29 조사. 2026-12-03 실험 결과를 반영해 PRD v1.11로 구현했다 (아래 "실험 결과").
 
 ## 결론
 
@@ -110,3 +110,17 @@ run_command의 종료 코드는 결과 단계 텍스트에 `Command exited with 
 - [ ] 한글 프롬프트가 UTF-8로 깨지지 않고 들어오는가
 
 실험이 끝나면 PRD에 agy 수집 단계를 추가하고, 12장 방식으로 인수 테스트부터 작성한다.
+
+## 실험 결과 (2026-12-03, agy 1.5.22)
+
+테스트 리포의 `.agents/hooks.json`에 stdin만 저장하는 Hook을 걸고 두 턴을 돌렸다. 샘플은 `tests/fixtures/agy/`.
+
+- [x] stdout이 비어 있어도 agy가 오류 없이 진행한다.
+- [x] Hook 스크립트 자체는 1~3ms (Python 시작 포함 약 90ms).
+- [ ] 워크스페이스 `.agents/hooks.json`은 폴더 신뢰 창이 뜬 뒤 로드됐다. VibeLog는 사용자 전체 hooks.json에 등록한다.
+- [x] PostToolUse 입력에 문서에 없는 `result`(도구 결과 텍스트)가 있다. 그래서 transcript로 결과를 짝지을 필요가 없다. `toolCall.id`는 transcript에 없다.
+- [x] 실패한 run_command도 `error`는 `""`이고, 종료 코드는 `result`의 `Command exited with code 1.`에만 있다. `sys.exit(3)`이 code 1로 남았다(PowerShell을 거치는 것으로 보임).
+- [x] Stop은 턴마다 한 번 온다(`executionNum: 0`, `continuationActive: false`). Stop 입력에 답변이 없어 transcript에서 읽는다.
+- [x] 한글 프롬프트가 UTF-8로 깨지지 않는다.
+- PreInvocation은 모델 호출마다 오고(턴당 3번), 사용자 메시지 뒤 첫 호출만 `invocationNum: 0`이다. `initialNumSteps`는 그 턴 USER_INPUT의 step_index + 1.
+- 로그의 `JSON hook command stderr: #< CLIXML`은 herdr Hook(PowerShell)의 것이다.
