@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shlex
 import shutil
 import subprocess
@@ -474,9 +475,29 @@ def codex_hook_command(python: Path | None = None, script: Path | None = None) -
 
 
 def agy_hook_command(python: Path | None = None, script: Path | None = None) -> str:
-    """agy는 Hook 명령을 `cmd /c`로 실행한다. 따옴표로 시작하면 cmd가 처음과 끝 따옴표를 떼므로 한 겹 더 감싼다."""
-    command = f"{_arg(python or Path(sys.executable))} {_arg(script or hook_script())} --provider agy"
-    return f'"{command}"' if command.startswith('"') else command
+    """agy는 Hook 명령을 `cmd /c`로 실행하면서 안쪽 따옴표를 `\\"`로 바꿔 깨뜨린다. 그래서 따옴표를 쓰지 않는다.
+
+    경로에 공백이 있으면 Python 폴더로 옮겨 가서 실행한다 (`cd`는 공백을 따옴표 없이 받는다. hook.py는 입력의 cwd를 쓰므로
+    작업 폴더가 바뀌어도 된다). hook.py 경로에도 공백이 있으면 그 폴더에서 본 상대 경로를 쓰고, 그래도 공백이 남으면 ValueError.
+    """
+    python, script = Path(python or sys.executable), Path(script or hook_script())
+    if " " not in f"{python}{script}":
+        return f"{python.as_posix()} {script.as_posix()} --provider agy"
+    target = script.as_posix()
+    if " " in target and script.drive.lower() == python.drive.lower():
+        target = Path(os.path.relpath(script, python.parent)).as_posix()
+    if " " in target or " " in python.name:
+        raise ValueError(f"agy Hook 명령은 공백이 있는 경로를 쓸 수 없습니다: {script}")
+    return f"cd /d {python.parent} && .\\{python.name} {target} --provider agy"
+
+
+def _agy_command_files(command: str) -> list[str]:
+    """agy Hook 명령이 쓰는 Python과 hook.py의 경로 (doctor용)."""
+    moved = re.match(r"cd /d (.+) && \.\\(\S+) (\S+)", command)
+    if not moved:
+        return command.split()[:2]
+    folder, python, script = moved.groups()
+    return [os.path.join(folder, python), os.path.normpath(os.path.join(folder, script))]
 
 
 def _agy_spec(command: str) -> dict:
@@ -663,6 +684,11 @@ def install_hooks(uninstall: bool = typer.Option(False, "--uninstall", help="Vib
     codex_data = _read_hooks_file(codex_path) if with_codex else {}  # 모두 읽은 뒤에 쓴다 (한쪽만 바뀌지 않게)
     agy_data = _read_agy_hooks(agy_path) if with_agy else {}
 
+    try:
+        agy_command = agy_hook_command() if with_agy and not uninstall else ""
+    except ValueError as e:
+        _fail(f"{e}\nVibeLog 폴더를 공백이 없는 경로로 옮긴 뒤 다시 실행하세요. 아무것도 바꾸지 않았습니다.")
+
     command = hook_command()
     groups: dict[str, dict] = {}
     if not uninstall:
@@ -678,7 +704,6 @@ def install_hooks(uninstall: bool = typer.Option(False, "--uninstall", help="Vib
                                "timeout": CODEX_TIMEOUTS.get(event, HOOK_TIMEOUT)}]}
             for event in CODEX_HOOK_EVENTS})
 
-    agy_command = agy_hook_command()
     if with_agy and not (uninstall and not agy_path.exists()):
         agy_data.pop(AGY_HOOK_NAME, None)  # 다른 이름의 Hook(herdr 등)은 그대로 둔다
         if not uninstall:
@@ -735,7 +760,7 @@ def doctor() -> None:
 
     # Hook
     path = claude_settings_path()
-    installed, commands = 0, set()
+    installed, commands, agy_files = 0, set(), set()
     try:
         hooks = json.loads(path.read_text(encoding="utf-8")).get("hooks", {}) if path.exists() else {}
         for event in HOOK_EVENTS:
@@ -764,16 +789,18 @@ def doctor() -> None:
         try:
             spec = json.loads(agy_path.read_text(encoding="utf-8")).get(AGY_HOOK_NAME, {}) if agy_path.exists() else {}
             for event in AGY_HOOK_EVENTS:
-                mine = [h.get("command") for h in _agy_handlers(spec, event) if _is_ours(h)]
+                # 따옴표가 든 예전 명령은 agy에서 실행되지 않으므로 등록으로 치지 않는다
+                mine = [h["command"] for h in _agy_handlers(spec, event) if _is_ours(h) and '"' not in h["command"]]
                 agy_count += bool(mine)
-                commands.update(c[1:-1] if c.startswith('""') else c for c in mine if c)
+                agy_files.update(tuple(_agy_command_files(c)) for c in mine)
         except (json.JSONDecodeError, AttributeError, OSError):
             typer.echo(f"{bad} {agy_path}를 읽을 수 없습니다")
         mark = ok if agy_count == len(AGY_HOOK_EVENTS) else bad
-        typer.echo(f"{mark} Antigravity Hook {agy_count}/{len(AGY_HOOK_EVENTS)} 이벤트 등록 ({agy_path})")
+        hint = "" if mark == ok else " (`vibelog install-hooks`를 다시 실행하세요)"
+        typer.echo(f"{mark} Antigravity Hook {agy_count}/{len(AGY_HOOK_EVENTS)} 이벤트 등록 ({agy_path}){hint}")
     # 어떤 Python으로 등록됐든(저장소 .venv, uv tool) 실행 파일과 hook.py가 실제로 있으면 된다
-    for command in sorted(c for c in commands if c):
-        missing = [p for p in shlex.split(command)[:2] if not Path(p).is_file()]
+    for files in sorted({tuple(shlex.split(c)[:2]) for c in commands if c} | agy_files):
+        missing = [p for p in files if not Path(p).is_file()]
         if missing:
             typer.echo(f"{bad} Hook 명령의 파일이 없습니다: {', '.join(missing)} "
                        f"(`vibelog install-hooks`를 다시 실행하세요)")

@@ -229,7 +229,7 @@ CLI Hook (Claude Code·Codex) → hook.py (마스킹·Git 스냅샷) → spool/*
 
 **agy 주의사항**
 
-- Hook 명령은 `cmd /c`로 실행되고, 작업 디렉터리는 hooks.json이 있는 폴더입니다. 공백 없는 경로는 따옴표 없이 씁니다.
+- Hook 명령은 `cmd /c`로 실행되고, 작업 디렉터리는 hooks.json이 있는 폴더입니다. agy가 명령 안의 따옴표를 `\"`로 바꿔 깨뜨리므로(2026-12-08 agy 1.5.25 확인) 따옴표를 쓰지 않습니다. 경로에 공백이 있으면 `cd /d <Python 폴더> && .\python.exe <hook.py> --provider agy`로 등록합니다.
 - 문서상 Hook 출력은 stdout JSON이지만 비워도 진행됩니다(2026-12-03 확인). 그래서 Hook 스크립트 규칙 5(stdout 없음)는 agy에도 그대로입니다.
 - 워크스페이스 `.agents/hooks.json`은 폴더 신뢰를 받아야 로드됩니다. VibeLog는 사용자 전체 hooks.json에 등록합니다.
 - run\_command는 PowerShell을 거쳐 실행되는 것으로 보입니다. 샘플에서 `sys.exit(3)`이 `code 1`로 남았습니다. VibeLog는 agy가 남긴 값을 그대로 씁니다.

@@ -29,11 +29,13 @@ import json
 import shlex
 import shutil
 import subprocess
+import venv
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from typer.testing import CliRunner
 
 from conftest import FIXTURES, cli, db, ingest, make_repo, run_hook, spool_files
 from test_m3_note import note_json, use_claude
@@ -363,14 +365,20 @@ def test_install_without_agy_folder_does_not_create_it(agy_home):
     assert not (agy_home.path / ".gemini").exists()
 
 
+def run_like_agy(command: str, payload: dict) -> subprocess.CompletedProcess:
+    """agy는 명령 전체를 따옴표로 감싸고 안쪽 `"`를 `\\"`로 바꿔 `cmd /c`에 넘긴다 (agy 1.5.25 로그의 오류로 확인)."""
+    escaped = command.replace('"', '\\"')
+    return subprocess.run(f'cmd /c "{escaped}"', input=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+                          capture_output=True, shell=False, timeout=30)
+
+
 def test_installed_agy_command_runs_in_cmd(agy_home, tmp_path):
-    """agy는 Hook 명령을 `cmd /c`로 실행한다. 등록한 명령이 그대로 스풀에 쓰는지 본다."""
+    """등록한 명령을 agy처럼 실행하면 그대로 스풀에 쓰는지 본다."""
     proj = make_repo(tmp_path / "proj")
     cli("add", str(proj))
     cli("install-hooks")
     [hook] = agy_handlers(json.loads(agy_home.hooks.read_text(encoding="utf-8"))["vibelog"], "PostToolUse")
-    payload = json.dumps(agy_payload(WRITE, proj), ensure_ascii=False).encode("utf-8")
-    result = subprocess.run(f'cmd /c {hook["command"]}', input=payload, capture_output=True, shell=False, timeout=30)
+    result = run_like_agy(hook["command"], agy_payload(WRITE, proj))
     assert result.returncode == 0 and result.stdout == b"", result.stderr
     assert len(spool_files(agy_home.path.parent / "localappdata" / "VibeLog", "agy")) == 1
 
@@ -380,10 +388,70 @@ def test_doctor_reports_agy_hooks(agy_home):
     assert f"Antigravity Hook {len(AGY_EVENTS)}/{len(AGY_EVENTS)}" in cli("doctor").output
 
 
-def test_agy_command_with_spaces_survives_cmd_quote_stripping():
-    """cmd /c는 따옴표로 시작하는 명령의 처음과 끝 따옴표를 뗀다. 한 겹 더 감싸 원래 명령이 남게 한다."""
+@pytest.mark.parametrize("script_dir", ["src", "my src"])
+def test_agy_command_with_spaces_runs(agy_home, tmp_path, script_dir):
+    """사용자 이름에 공백이 있으면 Python 경로에도 공백이 있다. 따옴표는 agy가 깨뜨리므로 쓰지 않는다."""
+    from vibelog.cli import agy_hook_command, hook_script
+
+    root = tmp_path / "LEE ji wook"
+    venv.create(root / "tool" / "venv", with_pip=False)
+    script = root / script_dir / "vibelog" / "hook.py"
+    shutil.copytree(hook_script().parent, script.parent)
+    proj = make_repo(tmp_path / "proj")
+    cli("add", str(proj))
+    if script_dir == "my src":  # Python 폴더에서 본 상대 경로에도 공백이 남으면 만들 수 없다
+        with pytest.raises(ValueError):
+            agy_hook_command(root / "tool" / "venv" / "Scripts" / "python.exe", script)
+        return
+    command = agy_hook_command(root / "tool" / "venv" / "Scripts" / "python.exe", script)
+    assert '"' not in command
+    result = run_like_agy(command, agy_payload(WRITE, proj))
+    assert result.returncode == 0 and result.stdout == b"", result.stderr
+    assert len(spool_files(agy_home.path.parent / "localappdata" / "VibeLog", "agy")) == 1
+
+
+def test_agy_command_without_spaces_is_plain():
     from vibelog.cli import agy_hook_command
 
-    command = agy_hook_command(Path("C:/Program Files/Python/python.exe"), Path("C:/x/vibelog/hook.py"))
-    assert command == '""C:/Program Files/Python/python.exe" C:/x/vibelog/hook.py --provider agy"'
     assert agy_hook_command(Path("C:/py/python.exe"), Path("C:/x/hook.py")) == "C:/py/python.exe C:/x/hook.py --provider agy"
+
+
+def test_install_stops_before_writing_when_agy_command_is_impossible(agy_home, monkeypatch):
+    import vibelog.cli as cli_mod
+
+    def impossible():
+        raise ValueError("공백")
+
+    monkeypatch.setattr(cli_mod, "agy_hook_command", impossible)
+    before = agy_home.hooks.read_bytes()
+    assert CliRunner().invoke(cli_mod.app, ["install-hooks"]).exit_code != 0
+    assert agy_home.hooks.read_bytes() == before and not (agy_home.path / ".claude" / "settings.json").exists()
+
+
+def set_agy_command(agy_home, command: str) -> None:
+    data = json.loads(agy_home.hooks.read_text(encoding="utf-8"))
+    for event in AGY_EVENTS:
+        for hook in agy_handlers(data["vibelog"], event):
+            hook["command"] = command
+    agy_home.hooks.write_text(json.dumps(data), encoding="utf-8")
+
+
+def test_doctor_checks_files_of_agy_command_with_spaces(agy_home, tmp_path):
+    from vibelog.cli import agy_hook_command, hook_script
+
+    python = tmp_path / "LEE ji wook" / "python.exe"
+    python.parent.mkdir()
+    python.touch()
+    cli("install-hooks")
+    set_agy_command(agy_home, agy_hook_command(python, hook_script()))
+    assert "파일이 없습니다" not in cli("doctor").output
+    python.unlink()
+    assert f"파일이 없습니다: {python}" in cli("doctor").output
+
+
+def test_doctor_reports_old_quoted_agy_command(agy_home):
+    """예전 형식은 등록돼 있어도 agy에서 실행되지 않는다."""
+    cli("install-hooks")
+    set_agy_command(agy_home, '""C:/Users/LEE ji wook/python.exe" E:/dev/VibeLog/src/vibelog/hook.py --provider agy"')
+    out = cli("doctor").output
+    assert f"[!!] Antigravity Hook 0/{len(AGY_EVENTS)}" in out and "install-hooks" in out
