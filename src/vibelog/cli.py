@@ -245,7 +245,8 @@ SESSION_TEXT = 50  # sessions 마지막 칸(노트 제목·질문) 최대 글자
 def sessions(limit: int = typer.Option(15, "--limit", help="보여줄 세션 수")) -> None:
     """최근 세션을 한 줄씩 보여준다. 둘째 칸(8자리)을 `vibelog note --session`에 쓴다.
 
-    도구 뒤의 *는 진행 중인 세션. 마지막 칸은 노트 제목(Notion 페이지와 같음), 노트가 없으면 첫 질문.
+    도구 뒤의 *는 진행 중인 세션. 노트 칸의 `+3 (변경 1)`은 노트 뒤에 늘어난 턴 수와 그 턴들의 파일 변경 수로,
+    `vibelog note --session`으로 다시 만들면 사라진다. 마지막 칸은 노트 제목(Notion 페이지와 같음), 노트가 없으면 첫 질문.
     """
     from vibelog import note as note_mod
 
@@ -255,11 +256,21 @@ def sessions(limit: int = typer.Option(15, "--limit", help="보여줄 세션 수
         typer.echo("수집된 세션이 없습니다.")
         return
     width = max(len(r["project"]) for r in rows)
-    for r in rows:
+    notes = [_note_cell(r) for r in rows]
+    note_width = max(9, *(len(n) for n in notes))
+    for r, note_text in zip(rows, notes):
         tool = r["tool"] + ("*" if r["status"] == "active" else "")
         text = " ".join((r["title"] or r["question"]).split())
         text = text if len(text) <= SESSION_TEXT else text[:SESSION_TEXT - 1] + "…"
-        typer.echo(f"{r['started']}  {r['id']}  {r['project']:<{width}}  {tool:<7} {r['note']:<9}  {text}")
+        typer.echo(f"{r['started']}  {r['id']}  {r['project']:<{width}}  {tool:<7} {note_text:<{note_width}}  {text}")
+
+
+def _note_cell(row: dict) -> str:
+    """노트 상태 + 노트 뒤에 늘어난 턴 (v1.12): `draft +3 (변경 1)`, 변경이 없으면 `draft +3`."""
+    if not row["new_turns"]:
+        return row["note"]
+    cell = f"{row['note']} +{row['new_turns']}"
+    return cell + (f" (변경 {row['new_changes']})" if row["new_changes"] else "")
 
 
 @app.command()

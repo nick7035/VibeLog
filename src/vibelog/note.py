@@ -380,12 +380,18 @@ def list_sessions(conn, limit: int) -> list[dict]:
     for r in rows:
         note = _note_for(conn, "session", "session_id", r["id"])
         last = ULID.from_str(r["last_event"]).datetime.astimezone()
+        turns = _session_turns(conn, r["id"])
+        new_turns = []  # 노트 뒤에 늘어난 턴 (v1.12). 생성에 실패해 대기 중인 노트는 아직 내용이 없으니 세지 않는다
+        if note and note["body_json"]:
+            noted = set(json.loads(note["scope_json"])["turn_ids"])
+            new_turns = [t for t in turns if t not in noted]
         out.append({
             "id": r["external_session_id"][:8], "project": r["project"], "status": r["status"],
             "tool": tool_label(r["provider"]),
             "started": last.strftime("%m-%d %H:%M"), "turns": r["turns"],
-            "changes": _ai_change_count(conn, _session_turns(conn, r["id"])),
+            "changes": _ai_change_count(conn, turns),
             "note": ("archived" if note["archived"] else note["status"]) if note else "-",
+            "new_turns": len(new_turns), "new_changes": _ai_change_count(conn, new_turns),
             "title": note_title(note) if note and note["body_json"] else None,
             "question": " ".join((r["first_prompt"] or "").split())[:200],  # 화면 길이는 cli가 자른다
         })
@@ -990,10 +996,11 @@ def generate(conn, note_id: str, progress=lambda message: None, allow_large: boo
     path.write_text(markdown, encoding="utf-8")
 
     with conn:
-        conn.execute(
-            "UPDATE notes SET body_json = ?, content_hash = ?, error = NULL, updated_at = ?,"
+        conn.execute(  # scope_json: 실제로 자료에 넣은 턴 (세션 노트는 생성 직전에 다시 모았다. 새 턴 판단의 기준)
+            "UPDATE notes SET body_json = ?, content_hash = ?, scope_json = ?, error = NULL, updated_at = ?,"
             " status = CASE status WHEN 'pending' THEN 'draft' ELSE status END WHERE id = ?",
-            (body_json, hashlib.sha256(body_json.encode("utf-8")).hexdigest(), db.now(), note_id))
+            (body_json, hashlib.sha256(body_json.encode("utf-8")).hexdigest(), json.dumps(scope, ensure_ascii=False),
+             db.now(), note_id))
         conn.execute("DELETE FROM note_evidence WHERE note_id = ?", (note_id,))
         conn.executemany(
             "INSERT INTO note_evidence (note_id, ref_id, ref_type, claim) VALUES (?, ?, ?, ?)",

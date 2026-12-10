@@ -1,6 +1,16 @@
-# VibeLog PRD v1.11 (1인 개발판)
+# VibeLog PRD v1.12 (1인 개발판)
 
-Dec 3, 2026 · @지욱
+Dec 10, 2026 · @지욱
+
+## v1.11 대비 변경 요약 (v1.12)
+
+노트를 만든 뒤 같은 세션에서 대화를 이어가면 `vibelog sessions`가 그 노트 뒤에 쌓인 턴 수를 보여줍니다(P1). v1.11까지는 노트가 있는 세션이 `draft`/`published`로만 나와, 노트를 다시 만들어야 하는지 알 수 없었습니다. 2026-12-10 사용자 결정: 새 턴은 모두 세고 그중 파일 변경 수를 함께 보여주며, 진행 중인 세션도 표시하고, 표시는 `vibelog sessions`에만 하고, 자동으로 다시 만들지는 않습니다.
+
+| 항목 | v1.11 | v1.12 | 이유 |
+| --- | --- | --- | --- |
+| `vibelog sessions` 노트 칸 | `draft`, `published`, `archived`, `-` | 노트 뒤에 턴이 늘었으면 `draft +3 (변경 1)`처럼 새 턴 수와 그 턴들의 파일 변경 수(0이면 생략) | 노트를 다시 만들 세션을 알기 |
+| 세션 노트의 `scope_json.turn_ids` | 노트 행을 만들 때의 턴 | 생성에 성공할 때 실제로 자료에 넣은 턴으로 갱신 | 실패 재시도 사이에 늘어난 턴을 새 턴으로 잘못 세지 않기 |
+| 다시 만들기 | `vibelog note --session <id>` | 그대로. 자동 재생성 없음 | `claude -p` 사용량 보호, Published는 `--force` 규칙 유지 |
 
 ## v1.10 대비 변경 요약 (v1.11)
 
@@ -311,6 +321,8 @@ git write-tree    # → 트리 해시를 이벤트에 기록
 
 변경 파일이 0개이고 턴이 3개 미만인 세션은 기본 모드에서 건너뜁니다(질문만 한 세션). 건너뛴 목록은 출력만 합니다.
 
+**노트 뒤에 늘어난 턴 (P1, v1.12):** 세션 노트는 생성에 성공할 때 자료에 넣은 턴 id를 `scope_json.turn_ids`에 저장합니다. 그 세션에 이 목록에 없는 턴이 생기면 `vibelog sessions`의 노트 칸에 `draft +3 (변경 1)`처럼 새 턴 수와, 그 턴들에서 AI가 바꾼 파일 변경 수(`user` 귀속 제외, 0이면 생략)를 붙입니다. 질문만 한 턴도 셉니다. 진행 중인 세션도 같습니다. `--commit`·`--since` 노트는 범위가 고정이라 해당하지 않습니다. 다시 만들기는 내가 `vibelog note --session <id>`로 합니다(Published는 `--force`, 9장). 기본 `vibelog note`는 노트가 있는 세션을 계속 건너뜁니다.
+
 **파이프라인**
 
 1. **자료 모으기:** 범위 안 턴의 질문, AI 답변 요약, 변경 파일 diff, Bash 실행 결과(테스트 로그)를 모읍니다. 항목마다 `E12`, `F3` 같은 근거 ID를 붙입니다.
@@ -350,7 +362,7 @@ SQLite 파일 하나(`%LOCALAPPDATA%\VibeLog\vibelog.db`)가 원본이고 Notion
 | turns | id, session\_id, ordinal, external\_turn\_id, prompt\_text, assistant\_text, tree\_before, tree\_after, status | (session\_id, ordinal) UNIQUE |
 | events | id, session\_id, turn\_id, event\_name, tool\_name, payload\_json, source\_fingerprint, received\_at, exit\_code | source\_fingerprint UNIQUE. exit\_code는 Codex(transcript)·agy(`result` 문구)에서 읽은 명령 종료 코드, 모르면 NULL |
 | file\_changes | id, turn\_id, path, change\_type, patch, attribution(observed/correlated/uncertain/user) |  |
-| notes | id, project\_id, scope\_json, body\_json, title(Notion에서 고친 제목, NULL이면 AI 제목), status(pending/draft/published), archived(0/1), notion\_page\_id, content\_hash, created\_at | notion\_page\_id UNIQUE |
+| notes | id, project\_id, scope\_json(세션 노트의 turn\_ids는 마지막으로 생성에 성공한 자료의 턴), body\_json, title(Notion에서 고친 제목, NULL이면 AI 제목), status(pending/draft/published), archived(0/1), notion\_page\_id, content\_hash, created\_at | notion\_page\_id UNIQUE |
 | note\_evidence | note\_id, ref\_id, ref\_type(event/file\_change), claim |  |
 | troubleshooting | id, note\_id, project\_id, position, status(해결/미해결), body\_json, content\_hash, notion\_page\_id, removed | (note\_id, position) UNIQUE, notion\_page\_id UNIQUE. P1 |
 
@@ -503,6 +515,9 @@ P1 Codex                                    [- - - -]  (MVP 이후)
 - [x] (P1) agy edit\_file·write\_file로 바뀐 파일은 Observed, 명령으로 바뀐 파일은 Correlated다. (v1.11)
 - [x] (P1) agy 명령의 종료 코드는 `result`에서 읽고, 0이 아니면 실패다. 종료 코드를 모르면 테스트 로그로 세지 않는다. (v1.11)
 - [x] (P1) agy 세션 노트와 Notion Tool 속성은 "Antigravity"다. (v1.11)
+- [x] (P1) 세션 노트를 만든 뒤 같은 세션에 턴이 늘면 `vibelog sessions`의 노트 칸에 새 턴 수가, 그 턴에 AI 파일 변경이 있으면 변경 수가 붙는다. 진행 중인 세션도 같다. (v1.12)
+- [x] (P1) `vibelog note --session`으로 다시 만들면 새 턴 표시가 사라진다. (v1.12)
+- [x] (P1) 생성에 실패해 대기 중인 사이에 턴이 늘고 다음 실행에서 성공하면, 늘어난 턴은 노트에 들어간 것으로 보고 새 턴으로 세지 않는다. (v1.12)
 - [x] (P1) `install-hooks`는 `~/.gemini/antigravity-cli`가 있으면 `~/.gemini/config/hooks.json`에 `"vibelog"` Hook을 넣고 다른 Hook은 그대로 둔다. `--uninstall`은 `"vibelog"`만 뺀다. `doctor`가 등록 상태를 보여준다. (v1.11)
 
 ## 13. 저장소 구조
