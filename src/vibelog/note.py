@@ -682,8 +682,16 @@ def _spawn(cmd: list[str], *, input: bytes, cwd: str, env: dict, timeout: float)
     return subprocess.run(cmd, input=input, cwd=cwd, env=env, shell=False, capture_output=True, timeout=timeout)
 
 
-def run_claude(prompt: str, cwd: str) -> str:
-    """claude -p를 프롬프트(stdin)로 한 번 실행하고 result 텍스트를 돌려준다."""
+# claude -p 결과 JSON에서 사용량으로 남기는 키 (v1.13). 노트 텍스트(result)와 세션·계정 정보는 넣지 않는다
+USAGE_KEYS = ("usage", "modelUsage", "total_cost_usd", "duration_ms", "duration_api_ms", "num_turns", "subtype",
+              "is_error", "stop_reason")
+
+
+def run_claude(prompt: str, cwd: str, attempts: list[dict] | None = None) -> str:
+    """claude -p를 프롬프트(stdin)로 한 번 실행하고 result 텍스트를 돌려준다.
+
+    attempts: 결과 JSON을 받으면 성공·실패와 상관없이 사용량 키만 골라 덧붙인다 (usage.json용).
+    """
     env = dict(os.environ, VIBELOG_DISABLE="1")  # 이 세션의 Hook이 수집하지 않게 (PRD 7장 재귀 수집 방지)
     try:
         proc = _spawn(claude_command(), input=prompt.encode("utf-8"), cwd=cwd, env=env, timeout=CLAUDE_TIMEOUT_S)
@@ -695,6 +703,8 @@ def run_claude(prompt: str, cwd: str) -> str:
     except json.JSONDecodeError:
         detail = stdout.strip() or (proc.stderr or b"").decode("utf-8", "replace").strip()
         raise ClaudeError(f"claude -p 출력이 JSON이 아님 (종료 코드 {proc.returncode}): {_clip(detail, 300)}") from None
+    if attempts is not None and isinstance(envelope, dict):
+        attempts.append({key: envelope[key] for key in USAGE_KEYS if key in envelope})
     result = envelope.get("result") if isinstance(envelope, dict) else None
     if proc.returncode != 0 or not isinstance(envelope, dict) or envelope.get("is_error") \
             or envelope.get("subtype") != "success" or not isinstance(result, str):
@@ -947,6 +957,8 @@ def generate(conn, note_id: str, progress=lambda message: None, allow_large: boo
     prompt = build_prompt()
     work = db.home() / "tmp" / f"note-{note_id}"
     work.mkdir(parents=True, exist_ok=True)
+    usage_path = work / "usage.json"
+    usage_path.unlink(missing_ok=True)  # 지난 실행의 사용량은 새 context.md와 짝이 맞지 않는다
     (work / "context.md").write_text(material.context, encoding="utf-8")
     (work / "prompt.md").write_text(prompt, encoding="utf-8")
 
@@ -958,7 +970,7 @@ def generate(conn, note_id: str, progress=lambda message: None, allow_large: boo
                 conn.execute("DELETE FROM notes WHERE id = ?", (note_id,))
         raise NoteTooLarge(f"자료 {size_kb:,.0f}KB가 기준 {MAX_INPUT_BYTES // 1000}KB를 넘어 만들지 않았습니다. "
                            "사용량을 많이 씁니다. 그래도 만들려면 같은 명령에 --allow-large를 붙이세요")
-    note, errors = None, []
+    note, errors, attempts = None, [], []
     for _ in range(2):  # 실패하면 1회 재시도
         if errors:
             progress(f"{material.scope_text}: 실패해서 1회 재시도합니다 ({_clip(errors[-1], 150)})")
@@ -968,10 +980,12 @@ def generate(conn, note_id: str, progress=lambda message: None, allow_large: boo
         text = stdin if not errors else (
             f"{stdin}\n\n---\n이전 출력이 다음 이유로 거부됐다: {_clip(errors[-1], 500)}\n스키마에 맞는 JSON 객체 하나만 다시 출력하라.")
         try:
-            note = parse(run_claude(text, project["root_path"]))
+            note = parse(run_claude(text, project["root_path"], attempts))
             break
         except (ClaudeError, ValueError, ValidationError) as e:
             errors.append(str(e))
+    if attempts:  # 시도마다 한 항목 (v1.13). 재시도는 사용량이 두 배라 따로 보이게 한다
+        usage_path.write_text(json.dumps(attempts, ensure_ascii=False, indent=2), encoding="utf-8")
     if note is None:
         with conn:
             conn.execute("UPDATE notes SET error = ?, updated_at = ? WHERE id = ?",
