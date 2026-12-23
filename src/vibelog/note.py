@@ -728,6 +728,21 @@ def parse(text: str) -> Note:
     return Note.model_validate(redact.mask(data))
 
 
+def retry_prompt(stdin: str, error: str, broken: str | None) -> str:
+    """재시도 입력. broken: JSON 문법만 깨진 출력 (마스킹 후). 있으면 자료 없이 이것만 보내 문법을 고치게 한다.
+
+    2026-12-18 실사용에서 전체를 다시 시켰더니 내용이 1/4로 줄어든 노트가 나왔다 (v1.14).
+    """
+    if broken is not None:
+        return (f"아래 JSON은 문법이 깨져 읽을 수 없다: {_clip(error, 500)}\n"
+                "문법만 고쳐 JSON 객체 하나로 다시 출력하라. 내용은 줄이거나 바꾸거나 더하지 말고 모든 항목을 그대로 옮긴다. "
+                "아래 스키마에 없는 키만 지운다. 도구는 쓰지 말고, 앞뒤 설명이나 코드 블록 표시도 붙이지 않는다.\n\n"
+                f"스키마:\n{json.dumps(prompt_schema(), ensure_ascii=False)}\n\n깨진 JSON:\n{broken}")
+    return (f"{stdin}\n\n---\n이전 출력이 다음 이유로 거부됐다: {_clip(error, 500)}\n"
+            "위 내용 규칙을 그대로 지켜 노트 전체를 처음부터 다시 써라. 분량이나 항목을 줄이지 말고, "
+            "스키마에 맞는 JSON 객체 하나만 출력하라.")
+
+
 # ---------- 검사 ----------
 
 def _ordinal(label: str) -> int:
@@ -958,7 +973,9 @@ def generate(conn, note_id: str, progress=lambda message: None, allow_large: boo
     work = db.home() / "tmp" / f"note-{note_id}"
     work.mkdir(parents=True, exist_ok=True)
     usage_path = work / "usage.json"
-    usage_path.unlink(missing_ok=True)  # 지난 실행의 사용량은 새 context.md와 짝이 맞지 않는다
+    rejected_path = work / "rejected.json"
+    for path in (usage_path, rejected_path):  # 지난 실행의 기록은 새 context.md와 짝이 맞지 않는다
+        path.unlink(missing_ok=True)
     (work / "context.md").write_text(material.context, encoding="utf-8")
     (work / "prompt.md").write_text(prompt, encoding="utf-8")
 
@@ -970,20 +987,28 @@ def generate(conn, note_id: str, progress=lambda message: None, allow_large: boo
                 conn.execute("DELETE FROM notes WHERE id = ?", (note_id,))
         raise NoteTooLarge(f"자료 {size_kb:,.0f}KB가 기준 {MAX_INPUT_BYTES // 1000}KB를 넘어 만들지 않았습니다. "
                            "사용량을 많이 씁니다. 그래도 만들려면 같은 명령에 --allow-large를 붙이세요")
-    note, errors, attempts = None, [], []
+    note, errors, attempts, rejected, text = None, [], [], [], stdin
     for _ in range(2):  # 실패하면 1회 재시도
         if errors:
             progress(f"{material.scope_text}: 실패해서 1회 재시도합니다 ({_clip(errors[-1], 150)})")
         else:
             progress(f"{material.scope_text}: claude -p로 생성 중… (자료 {size_kb:.0f}KB, 보통 1~5분, 최대 "
                      f"{CLAUDE_TIMEOUT_S // 60}분)")
-        text = stdin if not errors else (
-            f"{stdin}\n\n---\n이전 출력이 다음 이유로 거부됐다: {_clip(errors[-1], 500)}\n스키마에 맞는 JSON 객체 하나만 다시 출력하라.")
+        output = None
         try:
-            note = parse(run_claude(text, project["root_path"], attempts))
+            output = run_claude(text, project["root_path"], attempts)
+            parsed = parse(output)
+            if material.questions and parsed.prompt_review is None:  # 스키마에서는 선택: 채점이 없는 예전 노트도 읽는다
+                raise ValueError("prompt_review(프롬프트 채점)가 빠짐")
+            note = parsed
             break
         except (ClaudeError, ValueError, ValidationError) as e:
             errors.append(str(e))
+            masked = None if output is None else redact.mask_text(output)
+            rejected.append({"error": redact.mask_text(str(e)), "output": masked})
+            text = retry_prompt(stdin, str(e), masked if isinstance(e, json.JSONDecodeError) else None)
+    if rejected:  # 성공하면 notes.error가 지워지므로 왜 재시도했는지 여기 남긴다 (v1.14)
+        rejected_path.write_text(json.dumps(rejected, ensure_ascii=False, indent=2), encoding="utf-8")
     if attempts:  # 시도마다 한 항목 (v1.13). 재시도는 사용량이 두 배라 따로 보이게 한다
         usage_path.write_text(json.dumps(attempts, ensure_ascii=False, indent=2), encoding="utf-8")
     if note is None:

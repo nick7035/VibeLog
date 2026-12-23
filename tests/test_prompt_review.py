@@ -71,15 +71,6 @@ def test_prompt_review_is_requested_in_prompt(home, tmp_path, monkeypatch, note_
         assert criterion in prompt
 
 
-def test_missing_prompt_review_renders_without_score(home, tmp_path, monkeypatch, note_mod):
-    t1_session(tmp_path)
-    use_claude(monkeypatch, note_mod, note_json)
-    cli("note")
-    md = markdown(home, only_note(home)["id"])
-    assert "### 프롬프트 점수" in md
-    assert "채점 없음" in md.split("### 프롬프트 점수")[1].split("###")[0]
-
-
 def test_old_note_without_prompt_review_rerenders(home, tmp_path, monkeypatch, note_mod):
     t1_session(tmp_path)
     use_claude(monkeypatch, note_mod, lambda p: note_json(p, prompt_review=review(p)))

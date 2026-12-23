@@ -82,6 +82,10 @@ def note_json(prompt: str, **overrides) -> dict:
         "mistakes": [],
         "verification": {"status": "미실행", "detail": "테스트 없음", "evidence_refs": []},
         "next_steps": [{"text": "docx 원본 위치 정리", "evidence_refs": [question]}],
+        "prompt_review": {
+            "rubric": [{"criterion": c, "score": 15, "comment": "옮길 위치가 분명했다", "evidence_refs": [question]}
+                       for c in ("목표 명확성", "맥락·제약 제공", "범위 적절성", "완료 기준", "재지시 적음")],
+            "strengths": [], "improvements": [], "better_prompt": "PRD.md를 docs/로 옮겨줘"},
     }
     body.update(overrides)
     return body
