@@ -1,55 +1,105 @@
 # VibeLog
 
-Claude Code·Codex CLI 작업을 Hook으로 수집해, **실제 코드 변경을 근거로 한 개발 기록**를 Notion에 만드는 개인용 도구.
+**AI 코딩 도구로 한 작업을, AI의 말이 아니라 실제 코드 변경을 근거로 기록하는 개인용 CLI 도구**
 
-> "내가 물어본 것 → AI가 바꾼 코드 → 결정과 이유 → 검증 여부 → 남은 일"을 한 노트로 잇는다.
+Claude Code · Codex CLI · Antigravity CLI의 Hook으로 질문, 명령, 코드 변경을 모으고, 턴마다 Git diff를 떠서 "무엇을 물었고 → AI가 무엇을 바꿨고 → 왜 그렇게 정했고 → 검증했는지"를 노트 한 장으로 만들어 Notion에 올린다.
 
-- 1인 개발, 개인 사용 전용 (Windows 11, Python 3.12+, Claude Code 구독)
-- 전체 요구사항: [`docs/PRD.md`](docs/PRD.md) (v1.8)
-- 설치·사용 가이드: [`docs/GUIDE.md`](docs/GUIDE.md)
-- 작업 규칙: [`CLAUDE.md`](CLAUDE.md)
+| | |
+| --- | --- |
+| 형태 | 1인 개발 · 개인용 (Windows 11) |
+| 기간 | 2026.11 ~ 2026.12 |
+| 스택 | Python 3.12 · SQLite · Pydantic · Typer · httpx · pytest · Git · Notion API |
+| 실사용 | 세션 59개 수집, 그중 52개가 팀 프로젝트 Orbit 작업 (2026-12-30 로컬 DB 기준) |
 
-## 현재 상태
+## 왜 만들었나
 
-**MVP(M0~M5)와 P1 Codex 수집 완료.** 2026-11-04부터 실제 프로젝트에서 수집을 켜 두고 있다.
-노트는 로컬 Markdown(`%LOCALAPPDATA%\VibeLog\notes\`)으로 나오고, `vibelog notion-setup` 후에는 Notion에 Draft로 올라간다.
+AI로 코딩하는 일이 많아지면서, 작업 내용을 정리해 주는 나만의 노트 도구가 있으면 좋겠다고 생각했다. 코드는 빨리 늘지만, 며칠 뒤에는 왜 그렇게 짰는지 설명하기 어려웠기 때문이다.
 
-아래 "사용법"의 명령은 모두 동작한다. Codex CLI도 수집한다(`~/.codex`가 있으면 `install-hooks`가 함께 등록, Codex에서 Hook 신뢰 승인 필요).
-실제 Hook 입력 fixture는 `tests/fixtures/claude/`, `tests/fixtures/codex/`에 있다.
+- AI가 "고쳤습니다"라고 한 답과 실제로 바뀐 코드가 다를 수 있다.
+- 실패하고 다시 시도한 과정이 남지 않는다.
+- AI가 고친 줄과 내가 고친 줄이 섞인다.
 
-| 단계 | 내용 | 상태 |
-| --- | --- | --- |
-| M0 | 실제 Hook 입력 fixture 수집, 14장 체크리스트 | 완료 (2026-11-04) |
-| M1 | Claude 수집: `hook.py`, 스풀, ingest, DB, `install-hooks`, `add`, `pause`, `doctor` | 완료 (2026-11-05) |
-| M2 | Git 스냅샷, diff 귀속, 사용자 수정 분리 | 완료 (2026-11-05) |
-| M3 | 노트 생성 (`claude -p`, Pydantic 검사, 로컬 Markdown) | 완료 (2026-11-06) |
-| M4 | Notion 게시·동기화 | 완료 (2026-11-06) |
-| M5 | 안정화: 마스킹 강화, 중단·재부팅 복구, 보존 기간, `forget`·`export`·`move` | 완료 (2026-11-09) |
-| P1 | Codex CLI 수집 (turn_id, transcript 종료 코드, apply_patch는 Observed·셸 변경은 Correlated) | 완료 (2026-11-09) |
-| P1 | Antigravity CLI(agy) 수집 (edit_file·write_file은 Observed, 명령 변경은 Correlated) | 완료 (2026-12-03) |
-| P1 | Troubleshooting: 실패한 명령 → 증상·원인·해결, Notion Troubleshooting DB | 완료 (2026-11-16) |
-| P1 | 트러블슈팅 검색 `vibelog search` | 완료 (2026-11-16) |
-| P1 | 주간 회고 `vibelog week`, 보관한 노트 반영 | 완료 (2026-11-16) |
+그래서 AI의 답을 요약하는 대신, **Git과 명령 실행 결과를 근거로 삼고 근거가 없는 말은 "추론"으로 표시**하는 기록 도구를 만들었다.
 
 ## 동작 방식
 
-```text
-[자동 · 내 PC 안에서만]
-CLI Hook → hook.py (마스킹·Git 스냅샷) → spool/*.json → ingest 워커 → SQLite
-
-[수동 · 내가 명령할 때만 외부 전송]
-SQLite → vibelog note (claude -p) → Notion Draft → 내가 승인(Published)
-                         vibelog sync: 승인 상태를 DB에 반영
+```mermaid
+flowchart LR
+    subgraph auto["자동 · 내 PC 안에서만"]
+        A["Claude Code · Codex · agy"] -->|Hook| B["hook.py<br/>마스킹 · Git 스냅샷"]
+        B --> C["스풀 (JSON 파일)"]
+        C -->|1분마다| D["ingest 워커"]
+        D --> E[("SQLite")]
+    end
+    subgraph manual["수동 · 내가 명령할 때만 외부 전송"]
+        E --> F["vibelog note<br/>claude -p"]
+        F --> G["스키마 · 근거 검사"]
+        G --> H["Notion Draft"]
+        H -->|내가 승인| I["Published"]
+    end
 ```
 
-- **수집:** Hook은 표준 라이브러리만 쓰고, 어떤 오류에도 `exit 0`·stdout 무출력으로 CLI를 방해하지 않는다. 스풀에 원자적으로 쓰고 끝낸다.
-- **Git 귀속:** 임시 `GIT_INDEX_FILE`로 턴 시작·끝의 트리를 `write-tree`해 비교한다. 사용자의 staging·브랜치·작업 트리는 건드리지 않는다.
-- **노트:** 세션(또는 커밋) 단위. 근거 ID 없는 주장은 "추론", 테스트 로그가 없으면 검증은 "미실행"으로 표시한다.
-- **Notion:** UI 역할. AI 영역(토글)만 갱신하고 "내 메모"와 Status는 덮어쓰지 않는다.
+## 중요한 결정과 이유
 
-## 사용법
+| 결정 | 이유 | 고르지 않은 방법 |
+| --- | --- | --- |
+| Hook은 마스킹하고 파일로 쓰기만 하고, DB 저장은 워커가 한다 | Hook이 느리거나 실패하면 쓰던 AI 도구까지 멈춘다. 어떤 오류에도 `exit 0`으로 끝낸다 | Hook에서 바로 DB에 저장 |
+| 임시 Git 인덱스로 작업 폴더 전체를 스냅샷한다 | 내 staging과 브랜치를 건드리지 않고, 아직 추적하지 않는 새 파일까지 비교할 수 있다 | `git stash create` (추적하지 않는 파일이 빠짐) |
+| 변경마다 근거 등급을 붙인다 | 셸 명령으로 바뀐 파일은 AI가 고쳤다고 단정할 수 없다 | 턴 안의 변경을 모두 AI 몫으로 기록 |
+| 로컬 SQLite가 원본, Notion은 사본 | Notion이 끊겨도 수집이 이어지고, 외부로 나가는 때를 내가 정한다 | Notion에 바로 저장 |
 
-스마트 앱 컨트롤이 `vibelog.exe`를 막으면 `python -m vibelog <명령>`으로 실행한다.
+근거 등급은 네 가지다.
+
+| 등급 | 뜻 |
+| --- | --- |
+| Observed | diff가 AI의 수정 도구 입력과 일치함 → "AI가 수정" |
+| Correlated | 작업 중에 바뀌었지만 도구 입력으로 확인할 수 없음 (셸 명령 등) |
+| Uncertain | 동시에 열린 세션 등으로 누가 바꿨는지 불확실함 |
+| User | 턴 사이에 내가 직접 고침 |
+
+## 가장 어려웠던 문제: 5번에 1번만 실패하는 테스트
+
+**증상.** 스냅샷 속도를 줄이려고 Git 인덱스를 캐시한 뒤, 변경 감지 테스트가 약 5번에 1번 실패했다. 파일을 고쳤는데도 "변경 없음"으로 나왔다.
+
+**원인.** Git은 파일의 크기와 수정 시각이 같으면 내용을 다시 읽지 않는다. 대신 인덱스와 비슷한 시각에 바뀐 파일은 의심해서 한 번 더 확인한다(racy-index 검사). 캐시를 `copyfile`로 복사하면 인덱스의 수정 시각이 "지금"으로 바뀌어 이 확인이 꺼졌고, 같은 시각에 같은 크기로 바뀐 파일을 놓쳤다.
+
+**해결.** 수정 시각까지 복사하는 `copy2`로 바꿨다. 그리고 파일과 캐시의 시각을 일부러 똑같이 맞춰 이 상황을 **매번** 재현하는 회귀 테스트를 추가했다.
+
+- 코드: [`src/vibelog/snapshot.py`](src/vibelog/snapshot.py)
+- 테스트: [`tests/test_m2_snapshot.py`](tests/test_m2_snapshot.py)의 `test_same_size_edit_in_same_timestamp_as_cached_index_is_detected`
+
+## 검증한 방법
+
+이 프로젝트의 코드는 Claude Code와 함께 작성했다. 요구사항과 완료 기준은 [`docs/PRD.md`](docs/PRD.md)에 정하고, AI가 만든 코드는 아래 방법으로 확인했다.
+
+1. **인수 테스트를 먼저 쓴다.** 단계마다 PRD의 인수 조건을 pytest로 옮긴 뒤 구현했다. 현재 테스트 케이스는 283개다. 이 중 "Hook 300ms 이내" 속도 테스트는 PC가 바쁘면 실패할 수 있다.
+2. **지어낸 입력을 쓰지 않는다.** 테스트 입력은 실제 CLI에서 받은 Hook 데이터다([`tests/fixtures/`](tests/fixtures)).
+3. **하면 안 되는 일도 테스트한다.** 수집 코드가 `git commit`·`reset`·`checkout`을 부르지 않는지, 내 staging이 그대로인지 확인한다.
+4. **실제로 쓰면서 확인한다.** 테스트에서 못 본 문제를 실사용에서 찾아 고쳤다. 예: Notion 블록 592개를 지우다 응답이 끊기면 재시도가 400으로 거절되던 문제를 고치고, 테스트용 가짜 Notion도 똑같이 동작하게 맞췄다.
+
+노트를 만드는 AI의 출력도 그대로 믿지 않는다.
+
+- 근거 ID가 없거나 없는 ID를 가리키는 주장은 "추론"으로 바꾼다.
+- 테스트 실행 기록이 없으면 AI가 통과했다고 써도 "미실행"으로 적는다.
+- 오류를 고쳤다는 말은, 실패한 뒤에 성공한 명령 기록이 있을 때만 "해결"로 적는다.
+
+## 다시 만든다면
+
+- **노트 만들기를 더 가볍게.** 세션 59개를 모으는 동안 노트는 6개만 만들었다. 수집은 자동인데 노트는 직접 명령해야 해서 미루게 된다. 세션이 끝나면 만들지 물어보는 흐름을 넣고 싶다.
+- **"누가 바꿨는지"를 더 정확하게.** 셸 명령으로 바뀐 파일은 Correlated에 머문다. 명령 전후로도 스냅샷을 떠서 줄이고 싶다.
+- **Windows 밖에서도.** 작업 스케줄러와 자격 증명 관리자에 묶인 부분을 나눠야 한다.
+
+## 데이터와 보안
+
+- 등록한 폴더만 수집하고, 데이터는 `%LOCALAPPDATA%\VibeLog\`에 둔다.
+- 외부로 나가는 길은 `vibelog note`(Claude, Notion)와 `vibelog sync`(Notion)뿐이고, 둘 다 내가 명령할 때만 열린다.
+- 토큰 패턴, `password=` 할당, 무작위로 보이는 긴 문자열은 저장 전과 전송 전에 두 번 `[REDACTED]`로 가린다.
+- `.env*`, `*.pem`, `*.key` 같은 파일은 수집하지 않는다. `.vibelogignore`로 더 뺄 수 있다.
+- Notion 토큰은 Windows 자격 증명 관리자에만 저장한다.
+
+## 설치와 사용
+
+자세한 설명은 [`docs/GUIDE.md`](docs/GUIDE.md)에 있다.
 
 ```powershell
 uv tool install -e .          # vibelog 명령 설치
@@ -73,39 +123,17 @@ vibelog export                # JSON 내보내기
 vibelog move <이전> <새>       # 폴더 이동 수동 연결
 ```
 
-`VIBELOG_DISABLE=1` 환경 변수가 있으면 Hook은 아무것도 수집하지 않는다.
-워커가 꺼져 있어도 이벤트는 스풀에 쌓이고, `vibelog note`·`vibelog sync`는 시작할 때 스풀을 먼저 처리한다.
+개발할 때는 `uv sync` 후 `uv run pytest`로 테스트한다.
 
-## 데이터와 보안
-
-- 데이터 위치: `%LOCALAPPDATA%\VibeLog\` (`vibelog.db`, `spool\`, `tmp\`, `logs\`). Hook 오류는 `spool\_errors.log`에만 남는다.
-- 로컬 SQLite가 원본, Notion은 파생본.
-- 외부로 나가는 길은 `vibelog note`(`claude -p`, 읽기 전용 도구만 허용)와 `vibelog sync`/게시(Notion) 두 개뿐이며, 둘 다 내가 명령할 때만 열린다.
-- 기본 제외 경로: `.git/`, `node_modules/`, `.venv/`, `venv/`, `dist/`, `build/`, `.next/`, `__pycache__/`, `.env*`, `*.pem`, `*.key`, `*.pfx`, `id_rsa*`, `*.sqlite`, `secrets.*`. 프로젝트 루트의 `.vibelogignore`로 추가.
-- 토큰 패턴·`password=` 할당·고엔트로피 문자열은 저장 전과 전송 전 두 번 `[REDACTED]` 처리.
-- Notion 토큰은 `keyring`(Windows 자격 증명 관리자)에만 저장.
-
-## 개발
-
-```powershell
-uv sync                  # 의존성 설치
-uv run pytest            # 테스트
-uv run vibelog doctor    # 상태 확인
-```
-
-- 스택: Python 3.12+, `uv`, typer · pydantic · httpx · keyring · python-ulid · pytest, 표준 `sqlite3`
-- 마이그레이션: `migrations/NNN_*.sql` + `PRAGMA user_version`
-- 테스트 입력은 `tests/fixtures/`의 실제 Hook 샘플을 쓴다.
-- 기능 구현 전에 해당 단계의 인수 테스트(PRD 12장)를 먼저 작성한다.
-
-### 현재 저장소 내용
+<details>
+<summary>저장소 구조</summary>
 
 ```text
 README.md                   이 문서
 CLAUDE.md                   Claude Code 작업 규칙
 pyproject.toml              패키지 정의 (uv)
 docs/PRD.md                 요구사항 (기준 문서)
-migrations/                 001 수집, 002 턴 키, 003 파일 변경, 004 노트, 005 Notion, 006 종료 코드, 007 Troubleshooting, 008 보관
+migrations/                 001 수집, 002 턴 키, 003 파일 변경, 004 노트, 005 Notion, 006 종료 코드, 007 Troubleshooting, 008 보관, 009 노트 제목
 src/vibelog/hook.py         Hook 진입점: stdin → 등록 확인 → 마스킹 → 스풀 (표준 라이브러리만)
 src/vibelog/ingest.py       스풀 → SQLite, 중복 제거, 세션·턴 조립, 변경 귀속
 src/vibelog/providers/      Claude·Codex·agy 이벤트 정규화 (Codex 종료 코드는 transcript, agy는 result 문구에서 읽음)
@@ -121,3 +149,4 @@ scripts/dump_hook.py        M0 임시 Hook: stdin을 fixture로 덤프 (fixture�
 tests/                      M1~M5·P1 인수 테스트, fixtures/claude·codex 실제 Hook 입력 샘플
 ```
 
+</details>
